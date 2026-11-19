@@ -16,7 +16,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useFilterStore } from '../store/filterStore';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
-
+ 
 const FILTER_CONFIG = [
     { key: 'status', type: 'distinct', defaultLabel: 'All' },
     { key: 'workflow_state', type: 'distinct' },
@@ -142,36 +142,44 @@ const FormDataHeader = ({ data = [] }) => {
 
     const getStat = (tag) => {
         if (!data) return 0;
+        const activeRange = data.filter((item) => !item.archived);
+
         if (tag.key === 'archived' && tag.value === true) {
             return data.filter((item) => item.archived).length;
         }
-
-        // Check if item hasn't been archived, and its database field 'has_seen' equals 0
         if (tag.key === 'has_seen' && tag.value === 0) {
-            return data.filter((item) => !item.archived && item.has_seen === 0).length;
+            return activeRange.filter((item) => item.has_seen === 0).length;
+        }
+        if (tag.value === 'All') {
+            return activeRange.length;
         }
 
-        if (tag.value === 'All') {
-            return data.filter((item) => !item.archived).length;
+        // Handle dynamic meta__ JSON form_data evaluations
+        if (tag.isMetaJson) {
+            return activeRange.filter(
+                (item) => item.form_data && 
+                String(item.form_data[tag.key]).toLowerCase() === String(tag.value).toLowerCase()
+            ).length;
         }
-        return data.filter(
-            (item) => !item.archived && String(item[tag.key]).toLowerCase() === String(tag.value).toLowerCase()
+
+        return activeRange.filter(
+            (item) => String(item[tag.key]).toLowerCase() === String(tag.value).toLowerCase()
         ).length;
     };
 
+  
     const allTags = useMemo(() => {
         let tags = [];
 
+        // 1. Base static filters
         FILTER_CONFIG.forEach((cfg) => {
-            const activeRange = data.filter(item => !item.archived);
-
             if (cfg.type === 'distinct') {
                 if (cfg.defaultLabel) {
                     tags.push({ key: cfg.key, value: 'All', label: cfg.defaultLabel });
                 }
                 const uniqueValues = [
                     ...new Set(
-                        activeRange
+                        data.filter(item => !item.archived)
                             .map((item) => item[cfg.key])
                             .filter((val) => val !== undefined && val !== null && val !== '')
                     ),
@@ -183,9 +191,35 @@ const FormDataHeader = ({ data = [] }) => {
             } else if (cfg.type === 'boolean') {
                 tags.push({ key: cfg.key, value: true, label: cfg.trueLabel });
             } else if (cfg.type === 'custom') {
-                // Correctly append your 'New' payload mapping targetValue to the store payload value
                 tags.push({ key: cfg.key, value: cfg.targetValue, label: cfg.label });
             }
+        });
+
+        // 2. Dynamic Discovery of meta__tag values inside item.form_data
+        const dynamicMetaTagsMap = new Map(); // key -> Set of values
+        
+        data.forEach(item => {
+            if (!item.archived && item.form_data && typeof item.form_data === 'object') {
+                Object.keys(item.form_data).forEach(jsonKey => {
+                    if (jsonKey.startsWith('meta__tag')) {
+                        const val = item.form_data[jsonKey];
+                        if (val !== undefined && val !== null && val !== '') {
+                            if (!dynamicMetaTagsMap.has(jsonKey)) {
+                                dynamicMetaTagsMap.set(jsonKey, new Set());
+                            }
+                            dynamicMetaTagsMap.get(jsonKey).add(val);
+                        }
+                    }
+                });
+            }
+        });
+
+        // Push discovered meta__tag fields into the filter list
+        dynamicMetaTagsMap.forEach((valuesSet, metaKey) => {
+            valuesSet.forEach(val => {
+                const readable = String(val).split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+                tags.push({ key: metaKey, value: val, label: readable, isMetaJson: true });
+            });
         });
 
         const allTagElement = tags.find(t => t.value === 'All');

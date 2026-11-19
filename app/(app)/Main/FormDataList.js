@@ -56,10 +56,14 @@ export default function FormDataList() {
     try {
       let results = []
       if (currentData) {
+        console.log('kuna current data')
         results = await getFormData(user?.globalUsername, currentProject?.project, currentData.original_uuid, false);
       } else {
         results = await getFormData(user?.globalUsername, currentProject?.project, false);
       }
+
+      console.log('fetchData', JSON.stringify(results, null, 2))
+
 
       setData(results);
       setFilteredData(results);
@@ -250,6 +254,48 @@ export default function FormDataList() {
 
 
 
+  // useEffect(() => {
+  //   let tempData = [...data];
+
+  //   // 1. Text Search Filter Processing
+  //   if (searchQuery) {
+  //     const sq = searchQuery.toLowerCase();
+  //     tempData = tempData.filter((item) =>
+  //       item.title && item.title.toLowerCase().includes(sq)
+  //     );
+  //   }
+
+  //   // 2. Dynamic Tag Store Processing 
+
+  //   // Inside your data-filtering useEffect hook in FormDataList.js:
+  //   if (activeFilter) {
+  //     const { key, value } = activeFilter;
+
+  //     if (key === 'archived' && value === true) {
+  //       tempData = tempData.filter((item) => item.archived);
+  //     } else {
+  //       // For all tags other than 'Archived' itself, implicitly hide archived items
+  //       tempData = tempData.filter((item) => !item.archived);
+
+  //       if (key === 'has_seen' && value === 0) {
+  //         // Isolate items where has_seen is explicitly 0 (Unseen / New)
+  //         tempData = tempData.filter((item) => item.has_seen === 0);
+  //       }
+  //       else if (value !== 'All') {
+  //         // Fallback to normal column matching for string states (e.g. status)
+  //         tempData = tempData.filter((item) =>
+  //           item[key] !== undefined &&
+  //           item[key] !== null &&
+  //           String(item[key]).toLowerCase() === String(value).toLowerCase()
+  //         );
+  //       }
+  //     }
+  //   }
+
+  //   setFilteredData(tempData);
+  // }, [data, searchQuery, activeFilter]);
+
+
   useEffect(() => {
     let tempData = [...data];
 
@@ -262,35 +308,40 @@ export default function FormDataList() {
     }
 
     // 2. Dynamic Tag Store Processing 
-
-    // Inside your data-filtering useEffect hook in FormDataList.js:
     if (activeFilter) {
-      const { key, value } = activeFilter;
+      const { key, value, isMetaJson } = activeFilter;
 
       if (key === 'archived' && value === true) {
         tempData = tempData.filter((item) => item.archived);
       } else {
-        // For all tags other than 'Archived' itself, implicitly hide archived items
+        // Implicitly hide archived items for regular tags
         tempData = tempData.filter((item) => !item.archived);
 
         if (key === 'has_seen' && value === 0) {
-          // Isolate items where has_seen is explicitly 0 (Unseen / New)
           tempData = tempData.filter((item) => item.has_seen === 0);
         }
         else if (value !== 'All') {
-          // Fallback to normal column matching for string states (e.g. status)
-          tempData = tempData.filter((item) =>
-            item[key] !== undefined &&
-            item[key] !== null &&
-            String(item[key]).toLowerCase() === String(value).toLowerCase()
-          );
+          if (isMetaJson || key.startsWith('meta__')) {
+            // Filter based on nested form_data JSON fields (e.g. meta__tag)
+            tempData = tempData.filter((item) =>
+              item.form_data &&
+              item.form_data[key] !== undefined &&
+              String(item.form_data[key]).toLowerCase() === String(value).toLowerCase()
+            );
+          } else {
+            // Fallback to normal column matching for root-level properties (e.g. status)
+            tempData = tempData.filter((item) =>
+              item[key] !== undefined &&
+              item[key] !== null &&
+              String(item[key]).toLowerCase() === String(value).toLowerCase()
+            );
+          }
         }
       }
     }
 
     setFilteredData(tempData);
   }, [data, searchQuery, activeFilter]);
-
 
   return (
     <View style={[styles.pageContainer, { paddingBottom: insets.bottom, paddingTop: insets.top }]}>

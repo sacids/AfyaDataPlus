@@ -178,51 +178,6 @@ export const getProjectForms = async (project_id, setStatus) => {
 };
 
 
-
-export const cacheProjectImage1 = async (
-    imageUrl,
-    projectId,
-    forceRefresh = false
-) => {
-    if (!imageUrl) return null;
-
-    const projectsDir = new Directory(
-        Paths.cache,
-        'projects'
-    );
-
-    if (!projectsDir.exists) {
-        projectsDir.create({ intermediates: true });
-    }
-
-    const extension =
-        imageUrl.split('.').pop()?.split('?')[0] || 'jpg';
-
-    const file = new File(
-        projectsDir,
-        `${projectId}.${extension}`
-    );
-
-    if (!forceRefresh && file.exists) {
-        return file.uri;
-    }
-
-    const response = await fetch(imageUrl);
-
-    if (!response.ok) {
-        throw new Error(
-            `Failed to download image: ${response.status}`
-        );
-    }
-
-    const bytes = await response.bytes();
-
-    file.write(bytes);
-
-    return file.uri;
-};
-
-
 export const cacheProjectImage = async (imageUrl, projectId) => {
     console.log('cached project image', projectId, imageUrl);
 
@@ -263,197 +218,6 @@ export const cacheProjectImage = async (imageUrl, projectId) => {
             error
         );
         return null;
-    }
-};
-
-export const getProjectData1 = async (project_id, setStatus, options = {}) => {
-
-    const {
-        pageSize = 50,
-        maxPages = null,
-        onProgress = null,
-        incrementalSync = true,  // Enable incremental sync by default
-        forceFullSync = false,    // Force full sync even if incremental is available
-        syncMode = 'modified'     // 'modified', 'missing', 'all'
-    } = options;
-
-    let activityCounter = 0;
-    let activityInterval = null;
-
-    try {
-        //console.log('Starting data sync for project', project_id, 'with options', options);
-        setStatus(prev => prev || 'Starting data sync...');
-
-        // Start activity indicator
-        activityInterval = setInterval(() => {
-            activityCounter = (activityCounter + 1) % ACTIVITY_INDICATORS.length;
-            setStatus(prevStatus => {
-                if (!prevStatus) return '';
-                const lines = prevStatus.split('\n');
-                if (lines[lines.length - 1].endsWith('...')) {
-                    lines[lines.length - 1] = lines[lines.length - 1].replace(/\.\.\.$/, '') +
-                        ACTIVITY_INDICATORS[activityCounter];
-                    return lines.join('\n');
-                }
-                return prevStatus;
-            });
-        }, 100);
-
-        // Get local record count and last sync info
-        const localRecords = await select('form_data', 'project = ?', [project_id], 'uuid, status, status_date', false, true);
-        const localCount = localRecords.length;
-        const lastSyncTime = await getLastSyncTime(project_id);
-
-        setStatus(`Local records: ${localCount}`);
-
-        // Determine sync strategy
-        let syncStrategy = 'full';
-        let queryParams = new URLSearchParams({
-            page: 1,
-            page_size: pageSize,
-            project_id: project_id
-        });
-
-        //console.log('parameters', incrementalSync, forceFullSync, lastSyncTime)
-
-        if (incrementalSync && !forceFullSync && lastSyncTime) {
-            if (syncMode === 'modified') {
-                // Fetch only records modified after last sync
-                queryParams.append('modified_after', lastSyncTime);
-                syncStrategy = 'incremental_modified';
-                setStatus(`Fetching records modified since ${new Date(lastSyncTime).toLocaleString()}...`);
-            } else if (syncMode === 'missing') {
-                // Fetch only missing UUIDs
-                const localUuids = localRecords.map(r => r.uuid);
-                if (localUuids.length > 0) {
-                    // Send UUIDs to server to get only missing ones
-                    const missingResponse = await api.post(`api/v1/form-data/find-missing/`, {
-                        uuids: localUuids,
-                        project_id: project_id
-                    });
-
-                    if (missingResponse.data.missing_uuids?.length > 0) {
-                        queryParams.append('uuids', missingResponse.data.missing_uuids.join(','));
-                        syncStrategy = 'incremental_missing';
-                        setStatus(`Fetching ${missingResponse.data.missing_uuids.length} missing records...`);
-                    } else {
-                        setStatus('All records are already synced!');
-                        return { success: true, message: 'Already up to date', fetched: 0 };
-                    }
-                }
-            }
-        } else if (!incrementalSync || forceFullSync || !lastSyncTime) {
-            //console.log('performing full sync due to settings or missing last sync time');
-            setStatus(`Performing full sync...`);
-        }
-
-        // For missing sync with many UUIDs, use batch approach
-        let allData = [];
-        let currentPage = 1;
-        let next = null;
-        let totalFetched = 0;
-        let totalUpdated = 0;
-        let totalInserted = 0;
-
-        // Get server record count first (if endpoint supports it)
-        try {
-            const countResponse = await api.head(`api/v1/form-data/`, { params: Object.fromEntries(queryParams) });
-
-            const serverCount = parseInt(countResponse.headers['x-total-count'] || '0');
-            if (serverCount === 0 && syncStrategy !== 'full') {
-                setStatus('No new records to sync');
-                return { success: true, message: 'Already up to date', fetched: 0 };
-            }
-            if (serverCount > 0) {
-                setStatus(`Found ${serverCount} records to sync`);
-            }
-        } catch (e) {
-            // HEAD request not supported, continue without count
-        }
-
-        // Fetch paginated data
-        do {
-            setStatus(`Fetching page ${currentPage}...`);
-
-            const response = await api.get(`api/v1/form-data/`, {
-                params: Object.fromEntries(queryParams)
-            });
-
-            //console.log('fetch page', currentPage, 'response', 'api/v1/form-data/', response.data);
-            let results, nextUrl;
-            if (response.data.results) {
-                results = response.data.results;
-                nextUrl = response.data.next;
-            } else if (Array.isArray(response.data)) {
-                results = response.data;
-                nextUrl = null;
-            } else {
-                break;
-            }
-
-            if (results && results.length > 0) {
-                // Process batch
-                const batchResult = await processFormDataBatch(results, project_id);
-                totalInserted += batchResult.inserted;
-                totalUpdated += batchResult.updated;
-                totalFetched += results.length;
-
-                allData.push(...results);
-
-                if (onProgress) {
-                    onProgress(totalFetched, null);
-                }
-
-                setStatus(`Synced ${totalFetched} records (${totalInserted} new, ${totalUpdated} updated)...`);
-            }
-
-            // Update pagination
-            if (nextUrl) {
-                // Parse next URL or just use the URL directly
-                currentPage++;
-            }
-            next = nextUrl;
-
-            if (maxPages && currentPage >= maxPages) {
-                setStatus(`Reached maximum page limit (${maxPages})`);
-                break;
-            }
-
-            await new Promise(resolve => setTimeout(resolve, 50));
-
-        } while (next);
-
-        // Update last sync timestamp
-        if (incrementalSync && (totalFetched > 0 || forceFullSync)) {
-            await updateLastSyncTime(project_id);
-        }
-
-        const finalMessage = `Sync complete! Fetched: ${totalFetched}, New: ${totalInserted}, Updated: ${totalUpdated}`;
-        //console.log(finalMessage);
-        setStatus(finalMessage);
-
-        return {
-            success: true,
-            fetched: totalFetched,
-            inserted: totalInserted,
-            updated: totalUpdated,
-            strategy: syncStrategy
-        };
-
-    } catch (error) {
-        const errorMessage = `Sync failed: ${error.message}`;
-        setStatus(errorMessage);
-        console.error('Error syncing form data:', error);
-
-        return {
-            success: false,
-            error: error.message,
-            fetched: 0
-        };
-    } finally {
-        if (activityInterval) {
-            clearInterval(activityInterval);
-        }
     }
 };
 
@@ -684,7 +448,7 @@ export const getProjectData = async (project_id, setStatus, options = {}) => {
 };
 
 // Helper function to process batch efficiently
-const processFormDataBatch = async (records, project_id) => {
+export const processFormDataBatch = async (records, project_id) => {
     let inserted = 0;
     let updated = 0;
 
@@ -779,7 +543,7 @@ const processFormDataBatch = async (records, project_id) => {
             };
 
             if (isExisting) {
-                //console.log('update', formDataRecord)
+                console.log('update', formDataRecord)
                 const result = await update('form_data', formDataRecord, 'uuid = ?', [record.uuid]);
                 if (result > 0) updated++;
             } else {
@@ -1311,7 +1075,7 @@ const handleFormSubmission = async (data, onProgress) => { // Added onProgress
     }
 };
 
-export const submitSingleForm1 = async (formItem) => {
+export const submitSingleForm2 = async (formItem) => {
     //console.log('formdata', JSON.stringify(formItem, null, 5))
     const formData = new FormData();
 
@@ -1444,7 +1208,168 @@ const processSingleImage = async (fileItem, formData) => {
     }
 };
 
+/**
+ * Upsert workflow rows returned from a form submission response.
+ * Mirrors the schema used by syncWorkflowData's downsync.
+ */
+const upsertLocalWorkflows = async (records = [], projectId) => {
+    for (const r of records) {
+        if (!r || !r.form_data_uuid) continue;
+        try {
+            await insert(
+                'tb_form_data_workflow',
+                {
+                    id: r.id,
+                    form_data_uuid: r.form_data_uuid,
+                    project_id: projectId,
+                    workflow_state: r.workflow_state,
+                    workflow_updated_at:
+                        r.workflow_updated_at || r.updated_at,
+                    last_action:
+                        r.metadata && r.metadata.action
+                            ? r.metadata.action
+                            : null,
+                    is_locked: r.is_locked ? 1 : 0,
+                    is_closed: r.is_closed ? 1 : 0,
+                    metadata: JSON.stringify(r.metadata || {}),
+                    sync_status: 1,
+                    updated_at: r.updated_at,
+                },
+                true
+            );
+        } catch (e) {
+            console.warn('upsertLocalWorkflows failed for', r.form_data_uuid, e);
+        }
+    }
+};
+
+/**
+ * Upsert workflow action-log rows returned from a form submission response.
+ */
+const upsertLocalWorkflowLogs = async (records = [], projectId) => {
+    for (const l of records) {
+        if (!l || !l.id) continue;
+        try {
+            await insert(
+                'tb_workflow_action_logs',
+                {
+                    id: l.id,
+                    form_data_uuid: l.form_data_uuid,
+                    project_id: projectId,
+                    transition_action: l.action_name,
+                    from_state: l.from_state,
+                    to_state: l.to_state,
+                    action_by: l.action_by,
+                    created_at: l.created_at,
+                    sync_status: 1,
+                },
+                true
+            );
+        } catch (e) {
+            console.warn('upsertLocalWorkflowLogs failed for', l.id, e);
+        }
+    }
+};
+
 export const submitSingleForm = async (formItem) => {
+    const formData = new FormData();
+
+    // Process images from directory
+    await processFormImages(formItem, formData);
+
+    // Add form fields (skip objects/arrays – they break multipart)
+    for (const field in formItem) {
+        if (!Object.prototype.hasOwnProperty.call(formItem, field)) continue;
+
+        const value = formItem[field];
+        if (value === null || value === undefined) continue;
+        if (typeof value === 'object') continue;
+        formData.append(field, String(value));
+    }
+
+    // form_data is required as a JSON string by the backend
+    if (formItem.form_data != null) {
+        const payload =
+            typeof formItem.form_data === 'string'
+                ? formItem.form_data
+                : JSON.stringify(formItem.form_data);
+        formData.append('form_data', payload);
+    }
+
+    let result;
+    try {
+        result = await postData('form-data', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+    } catch (error) {
+        console.error('Network request failed:', error);
+        return { success: false, error: error.message };
+    }
+
+    if (!result) {
+        return { success: false, error: 'No response from server' };
+    }
+
+    const ok =
+        result.success === true ||
+        (result.data && !result.error && !(result.status >= 400));
+
+    if (!ok || result.error || result.status >= 400) {
+        return {
+            success: false,
+            error:
+                result.message ||
+                result.error ||
+                `Server error: ${result.status ?? 'unknown'}`,
+        };
+    }
+
+    const serverData = result.data || {};
+    const submittedAt =
+        serverData.submitted_at ||
+        serverData.updated_at ||
+        new Date().toISOString();
+
+    // 1. Mark the submitted record as sent
+    await updateFormStatus(formItem.id, {
+        submitted_at: submittedAt,
+        synced: serverData.synced ?? 1,
+        uuid: serverData.uuid || formItem.uuid,
+    });
+
+    // 2. Upsert any FormData rows the server touched
+    //    (change-form clones, superseded originals, workflow targets, tags)
+    const affected = serverData.affected_records || [];
+    if (affected.length > 0) {
+        try {
+            await processFormDataBatch(affected, formItem.project);
+        } catch (e) {
+            console.warn('affect_records upsert failed:', e);
+        }
+    }
+
+    // 3. Upsert workflow rows + audit logs
+    const workflowUpdates = serverData.workflow_updates || [];
+    const workflowLogs = serverData.workflow_logs || [];
+    if (workflowUpdates.length > 0) {
+        await upsertLocalWorkflows(workflowUpdates, formItem.project);
+    }
+    if (workflowLogs.length > 0) {
+        await upsertLocalWorkflowLogs(workflowLogs, formItem.project);
+    }
+
+    return {
+        success: true,
+        uuid: serverData.uuid || formItem.uuid,
+        submitted_at: submittedAt,
+        affected: affected.length,
+        workflow_updates: workflowUpdates.length,
+        errors: serverData.errors || [],
+        message: serverData.message,
+    };
+};
+
+export const submitSingleForm1 = async (formItem) => {
     const formData = new FormData();
 
     // Process images from directory
