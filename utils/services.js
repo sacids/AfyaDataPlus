@@ -2,8 +2,7 @@ import { Alert } from "react-native";
 import api from "../api/axiosInstance";
 
 import { db, getLastSyncTime, insert, insert_into_messages, remove, select, update, updateLastSyncTime } from "./database";
-
-
+import Papa from 'papaparse'; // or your CSV parser of choice
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImageManipulator from 'expo-image-manipulator';
 import { t } from "i18next";
@@ -444,6 +443,104 @@ export const getProjectData = async (project_id, setStatus, options = {}) => {
         if (activityInterval) {
             clearInterval(activityInterval);
         }
+    }
+};
+
+
+
+export const getProjectFiles = async (projectId, setStatus, options = {}) => {
+    const { force = false, onProgress = null } = options;
+    let activityCounter = 0;
+    let activityInterval = null;
+
+    try {
+        setStatus(prev => prev || 'Starting file sync...');
+        activityInterval = setInterval(() => {
+            activityCounter = (activityCounter + 1) % ACTIVITY_INDICATORS.length;
+            setStatus(prev => {
+                if (!prev) return '';
+                const lines = prev.split('\n');
+                if (lines[lines.length - 1].endsWith('...')) {
+                    lines[lines.length - 1] =
+                        lines[lines.length - 1].replace(/\.\.\.$/, '') +
+                        ACTIVITY_INDICATORS[activityCounter];
+                    return lines.join('\n');
+                }
+                return prev;
+            });
+        }, 100);
+
+        setStatus('Fetching file list...');
+        const { data: remoteFiles } = await api.get(`api/v1/project/${projectId}/files`);
+        if (!Array.isArray(remoteFiles)) {
+            setStatus('Invalid file list response');
+            return { success: false };
+        }
+
+        // Prepare storage
+        const filesDir = new Directory(Paths.document, 'project_files', projectId);
+        if (!filesDir.exists) filesDir.create({ intermediates: true });
+
+        const localFiles = await select('project_csv_files', 'project_id = ?', [projectId]);
+        const localMap = Object.fromEntries(localFiles.map(f => [f.name, f]));
+
+        let downloaded = 0, skipped = 0, failed = 0;
+
+        for (const remote of remoteFiles) {
+            const local = localMap[remote.name];
+            const needsDownload = force || !local || local.version !== remote.version;
+
+            if (!needsDownload) { skipped++; continue; }
+
+            setStatus(`Downloading ${remote.title || remote.name}...`);
+            try {
+                const res = await api.get(
+                    `api/v1/project/${projectId}/files/${encodeURIComponent(remote.name)}/download`,
+                    { responseType: 'arraybuffer' }
+                );
+                const bytes = new Uint8Array(res.data);
+                const dest = new File(filesDir, `${remote.name}.csv`);
+                dest.write(bytes);
+
+                await insert('project_csv_files', {
+                    project_id: projectId,
+                    name: remote.name,
+                    title: remote.title || remote.name,
+                    version: remote.version,
+                    local_path: dest.uri,
+                    content_hash: remote.version,
+                    downloaded_at: new Date().toISOString(),
+                }, true);
+
+                downloaded++;
+            } catch (err) {
+                console.error(`Failed to download ${remote.name}:`, err);
+                failed++;
+            }
+            if (onProgress) onProgress(downloaded, remoteFiles.length);
+        }
+
+        // Prune files that were removed or deactivated on server
+        const remoteNames = new Set(remoteFiles.map(f => f.name));
+        for (const local of localFiles) {
+            if (!remoteNames.has(local.name)) {
+                try {
+                    const f = new File(local.local_path);
+                    if (f.exists) f.delete();
+                    await remove('project_csv_files',
+                        'project_id = ? AND name = ?', [projectId, local.name]);
+                } catch (_) { /* ignore */ }
+            }
+        }
+
+        setStatus(`Files synced: ${downloaded} downloaded, ${skipped} up-to-date, ${failed} failed`);
+        return { success: true, downloaded, skipped, failed };
+    } catch (error) {
+        setStatus(`File sync failed: ${error.message}`);
+        console.error('getProjectFiles error:', error);
+        return { success: false, error: error.message };
+    } finally {
+        if (activityInterval) clearInterval(activityInterval);
     }
 };
 
@@ -992,6 +1089,27 @@ export const syncDiseaseKnowledge = async (projectId, setStatus, full_sync = fal
 
 
 
+
+
+
+
+
+export const getProjectFilePath = async (projectId, fileName) => {
+    const bare = fileName.replace(/\.csv$/i, '');
+    const rows = await select('project_csv_files',
+        'project_id = ? AND name = ?', [projectId, bare]);
+    return rows[0]?.local_path || null;
+};
+
+export const loadProjectCSV = async (projectId, fileName) => {
+    const path = await getProjectFilePath(projectId, fileName);
+    if (!path) return null;
+    const file = new File(path);
+    if (!file.exists) return null;
+    const text = await file.text();
+    const { data } = Papa.parse(text, { header: true, skipEmptyLines: true });
+    return data; // [{ name, label, ... }]
+};
 
 
 

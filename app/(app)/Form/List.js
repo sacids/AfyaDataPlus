@@ -24,13 +24,15 @@ const ListEmptyForms = () => {
         try {
             let childCodes = []
             if (currentData) {
+                console.log('no current data')
                 const currentDataForm = await select('form_defn', 'form_id = ?', [currentData.form]);
 
-                const childrenString = currentDataForm[0]?.children ;
+                const childrenString = currentDataForm[0]?.children;
                 childCodes = childrenString ? childrenString.split(',').map(code => Number(code.trim())) : [];
             }
 
             const results = await getFormDefns(currentProject?.project, childCodes);
+            console.log('child codes', childCodes)
             setData(results);
             setFilteredData(results);
         } catch (error) {
@@ -44,18 +46,30 @@ const ListEmptyForms = () => {
 
     const renderItem = ({ item }) => {
         return (
-            <TouchableOpacity onPress={() => router.push(`/Form/New?fdefn_id=${item.id}`)}>
-                <View style={[styles.card, { flexDirection: 'row', alignContent: 'center', alignItems: 'center' }]}>
+            <TouchableOpacity
+                key={item.id}
+                style={[styles.card, { paddingVertical: 15 }]}
+                onPress={() => {
+                    if (item.is_root) {
+                        router.push(`/Form/New?fdefn_id=${item.id}`)
+                    }
+                }}
+            >
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
 
-                    <FormIcons
-                        iconName={item.icon}
-                        size={40}
-                        color={theme.colors.primary}
-                    />
+                    <View style={[
+                        styles.avatar,
+                        { backgroundColor: theme.colors.primary },
+                        { width: 44, height: 44, borderRadius: 22 }
+                    ]}>
+                        <FormIcons
+                            iconName={item.icon}
+                            color={theme.colors.primary}
+                        />
+                    </View>
 
-                    <View style={{ flex: 1, marginHorizontal: 10 }}>
-                        <Text style={styles.title}>{item.title}</Text>
-
+                    <View style={{ marginLeft: 12, flex: 1 }}>
+                        <Text style={styles.bodyText}>{item.title}</Text>
                         {item.description && (
                             <Text
                                 numberOfLines={2}
@@ -64,11 +78,11 @@ const ListEmptyForms = () => {
                                 {item.description}
                             </Text>
                         )}
-
                         <Text style={styles.tiny}>
                             {t('forms:version')}: {item.version}
                         </Text>
                     </View>
+
 
                     <MaterialIcons
                         name="keyboard-arrow-right"
@@ -76,9 +90,11 @@ const ListEmptyForms = () => {
                         color={theme.colors.text}
                     />
                 </View>
-            </TouchableOpacity>
+            </TouchableOpacity >
+
         );
     };
+
 
     useEffect(() => {
         fetchData();

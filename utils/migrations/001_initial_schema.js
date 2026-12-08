@@ -35,7 +35,7 @@ export default {
       icon TEXT,
       form_type TEXT,
       is_root INTEGER DEFAULT 1,
-      form_role TEXT DEFAULT 'ROOT',
+      form_role TEXT DEFAULT 'CHILD',
       form_actions TEXT,
       form_category TEXT,
       form_defn TEXT,

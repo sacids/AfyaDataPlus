@@ -1,8 +1,9 @@
 import migration001 from "./001_initial_schema";
-import migration002 from "./002_add_submitted_at_formData"; // add new ones here
+import migration002 from "./002_add_submitted_at_formData"; 
+import migration003 from "./003_add_project_files";
 
 export const migrations = [
     migration001,
     migration002,
-    // migration003,
+    migration003,
 ];

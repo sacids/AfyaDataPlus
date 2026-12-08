@@ -12,6 +12,7 @@ import NumberInputField from './form/elements/NumberInput';
 import SelectMultipleField from './form/elements/SelectMultiple';
 import SelectMultipleFromFileField from './form/elements/SelectMultipleFromFile';
 import SelectOneField from './form/elements/SelectOne';
+import SelectOneFromFile from './form/elements/SelectOneFromFile';
 import TextInputField from './form/elements/TextInput';
 
 const elementComponents = {
@@ -19,6 +20,7 @@ const elementComponents = {
   decimal: DecimalInput,
   select_one: SelectOneField,
   select_multiple: SelectMultipleField,
+  select_one_from_file: SelectOneFromFile,
   select_multiple_from_file: SelectMultipleFromFileField,
   number: NumberInputField,
   integer: NumberInputField,

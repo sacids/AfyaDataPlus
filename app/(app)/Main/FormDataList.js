@@ -56,13 +56,12 @@ export default function FormDataList() {
     try {
       let results = []
       if (currentData) {
-        console.log('kuna current data')
         results = await getFormData(user?.globalUsername, currentProject?.project, currentData.original_uuid, false);
       } else {
         results = await getFormData(user?.globalUsername, currentProject?.project, false);
       }
 
-      console.log('fetchData', JSON.stringify(results, null, 2))
+      //console.log('fetchData', JSON.stringify(results, null, 2))
 
 
       setData(results);

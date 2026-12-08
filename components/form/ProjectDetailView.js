@@ -11,7 +11,7 @@ import { useAuthStore } from '../../store/authStore'
 import { useFilterStore } from '../../store/filterStore'
 import useProjectStore from '../../store/projectStore'
 import { select } from '../../utils/database'
-import { getProjectData, getProjectForms, submitProjectData, syncDiseaseKnowledge, syncProjectReactions, syncWorkflowData } from '../../utils/services'
+import { getProjectData, getProjectFiles, getProjectForms, submitProjectData, syncDiseaseKnowledge, syncProjectReactions, syncWorkflowData } from '../../utils/services'
 import { AppHeader } from '../layout/AppHeader'
 
 const ProjectDetailView = ({ project }) => {
@@ -126,12 +126,13 @@ const ProjectDetailView = ({ project }) => {
         syncProjectReactions(currentProject?.project, appendLog);
         appendLog('Syncing Project Data.');
 
-        appendLog('Syncing Project Data.');
         getProjectData(currentProject?.project, appendLog);
         appendLog('Syncing workflow data...');
         syncWorkflowData(currentProject?.project, appendLog);
         syncDiseaseKnowledge(currentProject?.project, appendLog);
         appendLog('Disease knowledge synced.');
+        appendLog('Getting Project Files.');
+        await getProjectFiles(currentProject?.project, appendLog);
         refreshProjectData();
         appendLog('Project data refreshed.');
 
@@ -316,6 +317,8 @@ const ProjectDetailView = ({ project }) => {
                 setSyncLogs('Starting form sync...');
                 setSyncingStates(prev => ({ ...prev, ['forms']: true }));
                 setIsSyncing(true);
+                const tmp = await select('project_csv_files')
+                console.log('tmp project files', tmp)
                 try {
                   await getProjectForms(currentProject?.project, appendLog);
                   appendLog('Syncing reactions...');
@@ -323,6 +326,8 @@ const ProjectDetailView = ({ project }) => {
                   appendLog('Syncing Project Data.');
                   await refreshCredentials();
                   appendLog('Credentials refreshed.');
+                  appendLog('Syncing project files...');
+                  await getProjectFiles(currentProject?.project, appendLog);
                   await refreshProjectData();
                   appendLog('Project data refreshed.');
                 } catch (e) {
@@ -468,7 +473,7 @@ const ProjectDetailView = ({ project }) => {
 
         {/* Group list & Switch Project Row */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TouchableOpacity style={[styles.inputBase, { flexDirection: 'row', flex: 1, padding: 0, paddingLeft: 5, justifyContent: 'flex-start', alignItems: 'center' },{ backgroundColor: theme.colors.inputBackground + 'ED' }]}>
+          <TouchableOpacity style={[styles.inputBase, { flexDirection: 'row', flex: 1, padding: 0, paddingLeft: 5, justifyContent: 'flex-start', alignItems: 'center' }, { backgroundColor: theme.colors.inputBackground + 'ED' }]}>
             <EvilIcons name="user" size={35} color={theme.colors.primary} />
             <TouchableOpacity
               onLongPress={() => {

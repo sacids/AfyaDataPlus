@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 import { FormIcons } from '../../components/layout/FormIcons';
@@ -68,19 +68,28 @@ const FormDataView = ({ formData }) => {
         }
     ], []);
 
+    const hexToRgba = (hex, alpha = 0.12) => {
+        if (!hex || typeof hex !== 'string') return `rgba(0,0,0,${alpha})`;
+        let h = hex.replace('#', '');
+        if (h.length === 3) h = h.split('').map(c => c + c).join('');
+        if (h.length !== 6) return hex;
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    };
+
+
     async function getFormDataBreadcrumbs(formDataItem) {
         if (!formDataItem || typeof formDataItem !== 'object') {
             return [];
         }
 
-
         const breadcrumbs = [];
         let currentItem = formDataItem;
-        let visited = new Set(); // To prevent infinite loops if there's a circular reference
+        let visited = new Set();
 
-        // Traverse up the parent chain
         while (currentItem && currentItem.parent_uuid) {
-            // Prevent infinite loops
             if (visited.has(currentItem.parent_uuid)) {
                 console.log('Circular reference detected, breaking loop');
                 break;
@@ -88,39 +97,45 @@ const FormDataView = ({ formData }) => {
             visited.add(currentItem.parent_uuid);
 
             try {
-                // Fetch the parent item from form_data table
-                const parentData = await select('form_data', 'uuid = ? OR original_uuid = ?',
-                    [currentItem.parent_uuid, currentItem.parent_uuid]);
+                const parentData = await select(
+                    'form_data',
+                    'uuid = ? OR original_uuid = ?',
+                    [currentItem.parent_uuid, currentItem.parent_uuid],
+                );
 
-                if (!parentData || parentData.length === 0) {
-                    console.log('No parent found, breaking loop');
-                    break;
-                }
-
+                if (!parentData || parentData.length === 0) break;
                 const parent = parentData[0];
 
-                // Fetch the form definition for this parent to get the defn_title
-                const formDefn = await select('form_defn', 'form_id = ?', [parent.form], 'title, short_title, form, uuid, original_uuid');
+                // ✅ select icon column too (local column is `icon`)
+                const formDefn = await select(
+                    'form_defn',
+                    'form_id = ?',
+                    [parent.form],
+                    'title, short_title, form_id, icon',
+                );
 
-                // Add parent to breadcrumbs array
+                //console.log('formdataview formdefn', JSON.stringify(formDefn, null, 5))
+
                 breadcrumbs.push({
                     data_title: parent?.title || '',
-                    defn_title: formDefn[0]?.title || formDefn[0]?.short_title || parent?.form || '',
+                    defn_title:
+                        formDefn[0]?.title ||
+                        formDefn[0]?.short_title ||
+                        parent?.form ||
+                        '',
+                    defn_icon: formDefn[0]?.icon || 'entypo:clipboard',
                     data_id: parent?.uuid || parent?.original_uuid,
                     form_id: parent?.form,
                     data: parent,
                 });
 
-                // Update currentItem to be the parent for next iteration
                 currentItem = parent;
-
             } catch (error) {
                 console.error('Error fetching parent breadcrumb:', error);
                 break;
             }
         }
 
-        // Reverse to get root → parent order
         const orderedBreadcrumbs = breadcrumbs.reverse();
         setBreadCrumb(orderedBreadcrumbs);
         return orderedBreadcrumbs;
@@ -146,7 +161,7 @@ const FormDataView = ({ formData }) => {
 
                     // 2. Initialize the store so helper functions (isRelevant, etc) work
                     initForm(parsedSchema, existingData, formData.uuid, formData.parent_uuid);
-                    await getFormDataBreadcrumbs(existingData)
+                    await getFormDataBreadcrumbs(formData)
 
 
                     const workflowEnabled = parsedSchema?.form_defn?.workflow?.enabled;
@@ -311,28 +326,71 @@ const FormDataView = ({ formData }) => {
                 contentContainerStyle={{ flexGrow: 1, paddingBottom: 60 }}
                 showsVerticalScrollIndicator={false}
             >
-                {breadCrumb && breadCrumb.length > 0 && (
-                    <View style={styles.scrollContent}>
 
+                {breadCrumb && breadCrumb.length > 0 && (
+                    <View
+                        style={[
+                            styles.scrollContent,
+                            { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, gap: 6 },
+                        ]}
+                    >
                         {breadCrumb.map((crumb, index) => (
-                            <React.Fragment key={crumb.data_id}>
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        setCurrentData(crumb.data);
-                                        router.push(`/Main/`);
-                                    }}
-                                    style={[styles.card, { backgroundColor: theme.colors.card }]}
-                                >
-                                    <Text style={styles.badgeText}>{crumb.defn_title}</Text>
-                                    <Text style={styles.tiny}>{crumb.data_title}</Text>
-                                </TouchableOpacity>
-                                {index < breadCrumb.length - 1 && (
-                                    <MaterialCommunityIcons name="chevron-down" size={24} />
-                                )}
-                            </React.Fragment>
+                            <TouchableOpacity
+                                key={crumb.data_id || index}
+                                activeOpacity={0.7}
+                                onPress={() => {
+                                    setCurrentData(crumb.data);
+                                    router.push('/Main/');
+                                }}
+                                style={[
+                                    styles.card,
+                                    {
+                                        // light primary shade
+                                        backgroundColor: hexToRgba(theme.colors.primary, 0.12),
+                                        borderColor: hexToRgba(theme.colors.primary, 0.35),
+                                        borderWidth: 1,
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        paddingVertical: 10,
+                                        paddingHorizontal: 12,
+                                        gap: 10,
+                                    },
+                                ]}
+                            >
+                                <FormIcons
+                                    iconName={crumb.defn_icon}
+                                    size={20}
+                                    color={theme.colors.primary}
+                                />
+                                <View style={{ flex: 1 }}>
+                                    <Text
+                                        style={[
+                                            styles.tiny,
+                                            { color: theme.colors.primary, fontWeight: '700' },
+                                        ]}
+                                        numberOfLines={1}
+                                    >
+                                        {crumb.defn_title}
+                                    </Text>
+                                    {!!crumb.data_title && (
+                                        <Text
+                                            style={[styles.tiny, { color: theme.colors.text, opacity: 0.75 }]}
+                                            numberOfLines={1}
+                                        >
+                                            {crumb.data_title}
+                                        </Text>
+                                    )}
+                                </View>
+                                <MaterialCommunityIcons
+                                    name="chevron-up"
+                                    size={20}
+                                    color={theme.colors.primary}
+                                />
+                            </TouchableOpacity>
                         ))}
                     </View>
                 )}
+
                 <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
                     <CurrentDataView formData={formData} />
                 </View>
