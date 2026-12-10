@@ -111,7 +111,7 @@ const parseGeoshape = (value) => {
 /**
  * Normalize a `geopoint` value into { latitude, longitude, accuracy? } or null.
  */
-const parseGeopoint = (value) => {
+const parseGeopoint1 = (value) => {
     let geo = value;
 
     if (typeof value === 'string') {
@@ -122,6 +122,47 @@ const parseGeopoint = (value) => {
     if (typeof geo.latitude !== 'number' || typeof geo.longitude !== 'number') return null;
 
     return geo;
+};
+
+/**
+ * Normalize a `geopoint` value into { latitude, longitude, altitude?, accuracy? } or null.
+ * Handles:
+ *  - JSON:   '{"latitude":-6.67,"longitude":39.15}'
+ *  - Object: { latitude, longitude, ... }
+ *  - Space-separated: 'lat lng [alt] [accuracy]'  (ODK/Enketo standard)
+ *  - Comma-separated: 'lat,lng[,alt[,accuracy]]'
+ */
+const parseGeopoint = (value) => {
+    if (value == null) return null;
+
+    // Already an object
+    if (typeof value === 'object' && !Array.isArray(value)) {
+        if (typeof value.latitude !== 'number' || typeof value.longitude !== 'number') return null;
+        return value;
+    }
+
+    if (typeof value !== 'string') return null;
+
+    const trimmed = value.trim();
+    if (trimmed === '' || trimmed === 'NA') return null;
+
+    // 1) JSON object string
+    if (trimmed.startsWith('{')) {
+        const geo = safeJsonParse(trimmed, null, 'geopoint');
+        if (geo && typeof geo.latitude === 'number' && typeof geo.longitude === 'number') {
+            return geo;
+        }
+        return null;
+    }
+
+    // 2) Space- or comma-separated: "lat lng [alt] [acc]"
+    const parts = trimmed.split(/[\s,]+/).filter(Boolean).map(Number);
+    if (parts.length < 2 || !isFinite(parts[0]) || !isFinite(parts[1])) return null;
+
+    const result = { latitude: parts[0], longitude: parts[1] };
+    if (parts.length >= 3 && isFinite(parts[2])) result.altitude = parts[2];
+    if (parts.length >= 4 && isFinite(parts[3])) result.accuracy = parts[3];
+    return result;
 };
 
 // ---------------------------------------------------------------------------

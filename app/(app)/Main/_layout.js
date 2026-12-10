@@ -2,7 +2,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, View, Image } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useTheme } from '../../../context/ThemeContext';
 import useProjectStore from '../../../store/projectStore';
 
@@ -57,7 +57,7 @@ export default function TabLayout() {
         );
     }
 
-    
+
 
     return (
         <Tabs
