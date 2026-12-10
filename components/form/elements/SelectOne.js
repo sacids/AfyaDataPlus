@@ -1,8 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
 import { Picker } from '@react-native-picker/picker';
-import { memo, useCallback, useMemo } from 'react'; // Added memo
-import { Text, TouchableOpacity, View } from 'react-native';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getStyles } from '../../../constants/styles';
 import { useTheme } from '../../../context/ThemeContext';
 import { getLabel } from '../../../lib/form/utils';
@@ -10,34 +10,24 @@ import { useFormStore } from '../../../store/useFormStore';
 
 const SelectOne = ({ element, globalValue }) => {
 
-    //console.log('in select one')
     // 1. STORE SELECTORS
     const updateField = useFormStore(state => state.updateField);
-    //const globalValue = useFormStore(state => state.formData[element.name]);
     const language = useFormStore(state => state.language);
     const fieldError = useFormStore(state => state.errors[element.name]);
     const schemaLanguage = useFormStore(state => state.schema.form_defn.languages);
 
-    //console.log('select one', element)
-
     const theme = useTheme();
     const styles = getStyles(theme);
 
-    // 2. LOCAL STATE: Sync with globalValue to keep UI snappy
-    //const [localValue, setLocalValue] = useState(globalValue);
-
-
     const getFilteredOptions = useFormStore(state => state.getFilteredOptions);
 
-    // 1. Identify which fields this specific SelectOne cares about
+    // 2. Subscribe to values referenced by choice_filter
     const dependencyKeys = useMemo(() => {
         if (!element.choice_filter) return [];
         const matches = element.choice_filter.match(/\${(.*?)}/g) || [];
         return matches.map(m => m.replace(/[${}]/g, ''));
     }, [element.choice_filter]);
 
-    // 2. Subscribe to a serialized string of values
-    // This will only trigger a re-render if the actual values change!
     const dependencyValuesString = useFormStore(
         useCallback(
             (state) => dependencyKeys.map(key => state.formData[key] || '').join('|'),
@@ -45,26 +35,36 @@ const SelectOne = ({ element, globalValue }) => {
         )
     );
 
-    // 3. Recalculate options only when that string changes
+    // 3. Recalculate options only when dependencies change
     const availableOptions = useMemo(() => {
         return getFilteredOptions(element);
     }, [element, dependencyValuesString, getFilteredOptions]);
 
+    // 4. Autocomplete text filter (local UI state only)
+    const [filterText, setFilterText] = useState('');
 
+    const appearance = (element.appearance || '').toLowerCase();
+    const isAutocomplete = appearance.includes('autocomplete');
 
-
-
+    // Filtered list for autocomplete mode
+    const visibleOptions = useMemo(() => {
+        if (!isAutocomplete || !filterText.trim()) return availableOptions;
+        const needle = filterText.trim().toLowerCase();
+        return availableOptions.filter(o => {
+            const labelStr = String(
+                getLabel(o, 'label', language, schemaLanguage) || o.label || ''
+            ).toLowerCase();
+            const nameStr = String(o.name ?? '').toLowerCase();
+            return labelStr.includes(needle) || nameStr.includes(needle);
+        });
+    }, [availableOptions, filterText, isAutocomplete, language, schemaLanguage]);
 
     if (availableOptions.length === 0) return null;
 
     const selectedValue = typeof globalValue === 'string' ? globalValue : null;
 
     const handleSelect = (optionValue) => {
-        // If the same option is selected, allow deselecting (set to null)
-        //console.log('local value changed')
         const newValue = selectedValue === optionValue ? null : optionValue;
-
-        // 3. DEFERRED UPDATE: Let animations/pickers finish before heavy logic runs
         requestAnimationFrame(() => {
             updateField(element.name, newValue);
         });
@@ -73,9 +73,15 @@ const SelectOne = ({ element, globalValue }) => {
     const label = getLabel(element, 'label', language, schemaLanguage);
     const hint = getLabel(element, 'hint', language, schemaLanguage);
 
+    const isSlider =
+        element.appearance?.includes('slider') ||
+        element.appearance?.includes('slide');
 
-    const isSlider = element.appearance?.includes('slider') || element.appearance?.includes('slide');
-    const isPicker = element.appearance?.includes('picker') || element.appearance?.includes('dropdown') || element.appearance?.includes('minimal');
+    // Note: 'autocomplete' is NOT in this list — it gets its own branch below
+    const isPicker =
+        appearance.includes('picker') ||
+        appearance.includes('dropdown') ||
+        appearance.includes('minimal');
 
     // --- RENDER HELPERS ---
     const renderLabel = () => label && (
@@ -86,7 +92,6 @@ const SelectOne = ({ element, globalValue }) => {
     );
 
     const renderHint = () => hint && <Text style={styles.hint}>{hint}</Text>;
-
     const renderError = () => fieldError && <Text style={styles.errorText}>{fieldError}</Text>;
 
     // 1. Slider Appearance
@@ -112,14 +117,75 @@ const SelectOne = ({ element, globalValue }) => {
                     thumbTintColor={theme.colors.primary}
                 />
                 <Text style={styles.label}>
-                    {selectedValue ? getLabel(options.find(opt => opt.name === selectedValue), 'label', language, schemaLanguage) : ''}
+                    {selectedValue
+                        ? getLabel(options.find(opt => opt.name === selectedValue), 'label', language, schemaLanguage)
+                        : ''}
                 </Text>
                 {renderError()}
             </View>
         );
     }
 
-    // 2. Picker Appearance
+    // 2. Autocomplete Appearance — search box + filtered radio list
+    if (isAutocomplete) {
+        return (
+            <View style={styles.container}>
+                {renderLabel()}
+                {renderHint()}
+                <View style={[
+                    styles.inputBase,
+                    fieldError ? styles.inputError : null,
+                    { paddingVertical: 0 },
+                ]}>
+                    <TextInput
+                        value={filterText}
+                        onChangeText={setFilterText}
+                        placeholder="Type to search…"
+                        placeholderTextColor={theme.colors?.muted || '#999'}
+                        style={{ borderWidth: 0, paddingVertical: 10, paddingHorizontal: 8 }}
+                    />
+                </View>
+                <View style={[
+                    styles.inputBase,
+                    fieldError ? styles.inputError : null,
+                    { maxHeight: 260, marginTop: 6, paddingVertical: 0 },
+                ]}>
+                    <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+                        {visibleOptions.length === 0 ? (
+                            <Text style={[styles.hint, { padding: 8 }]}>
+                                No matches for {filterText}
+                            </Text>
+                        ) : (
+                            visibleOptions.map((option, i) => {
+                                const selected = selectedValue === option.name;
+                                return (
+                                    <TouchableOpacity
+                                        key={`${option.name || i}`}
+                                        style={styles.checkboxContainer}
+                                        onPress={() => handleSelect(option.name)}
+                                    >
+                                        <MaterialIcons
+                                            name={selected ? 'radio-button-checked' : 'radio-button-unchecked'}
+                                            size={22}
+                                            color={selected
+                                                ? theme.colors.primary
+                                                : styles.inputBase?.borderColor || '#ccc'}
+                                        />
+                                        <Text style={styles.checkboxLabel}>
+                                            {getLabel(option, 'label', language, schemaLanguage)}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })
+                        )}
+                    </ScrollView>
+                </View>
+                {renderError()}
+            </View>
+        );
+    }
+
+    // 3. Picker / Dropdown / Minimal Appearance
     if (isPicker) {
         return (
             <View style={styles.container}>
@@ -147,7 +213,7 @@ const SelectOne = ({ element, globalValue }) => {
         );
     }
 
-    // 3. Default Radio Buttons
+    // 4. Default Radio Buttons
     return (
         <View style={styles.container}>
             {renderLabel()}

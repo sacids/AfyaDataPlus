@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { getStyles } from '../../../constants/styles';
 import { useTheme } from '../../../context/ThemeContext';
 import { getLabel } from '../../../lib/form/utils';
@@ -58,11 +58,15 @@ const SelectMultiple = ({ element, globalValue }) => {
   const theme = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
 
-  // Check if minimal appearance is requested
-  const isMinimal = element.appearance?.toLowerCase() === 'minimal';
+  const appearance = (element.appearance || '').toLowerCase();
+  const isMinimal = appearance === 'minimal';
+  const isAutocomplete = appearance.includes('autocomplete');
 
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
+
+  // Autocomplete text filter (local UI state only)
+  const [filterText, setFilterText] = useState('');
 
   // Filtering
   const dependencyKeys = useMemo(() => {
@@ -82,6 +86,19 @@ const SelectMultiple = ({ element, globalValue }) => {
   const availableOptions = useMemo(() => {
     return getFilteredOptions(element);
   }, [element, dependencyValuesString, getFilteredOptions]);
+
+  // Filtered list for autocomplete mode
+  const visibleOptions = useMemo(() => {
+    if (!isAutocomplete || !filterText.trim()) return availableOptions;
+    const needle = filterText.trim().toLowerCase();
+    return availableOptions.filter(o => {
+      const labelStr = String(
+        getLabel(o, 'label', language, schemaLanguage) || o.label || ''
+      ).toLowerCase();
+      const nameStr = String(o.name ?? '').toLowerCase();
+      return labelStr.includes(needle) || nameStr.includes(needle);
+    });
+  }, [availableOptions, filterText, isAutocomplete, language, schemaLanguage]);
 
   // Local state
   const [localSelected, setLocalSelected] = useState(new Set(
@@ -166,7 +183,69 @@ const SelectMultiple = ({ element, globalValue }) => {
   // If no options, don't render
   if (availableOptions.length === 0) return null;
 
-  // Minimal appearance render
+  // ---- Autocomplete appearance ----
+  // Text search box + filtered checkbox list (same UX as SelectOne autocomplete)
+  if (isAutocomplete) {
+    return (
+      <>
+        {label && (
+          <View style={styles.labelContainer}>
+            {element.required && <Text style={styles.required}>*</Text>}
+            <Text style={styles.label}>{label}</Text>
+          </View>
+        )}
+        {hint && <Text style={styles.hint}>{hint}</Text>}
+
+        {/* Search box */}
+        <View style={[
+          styles.inputBase,
+          fieldError ? styles.inputError : null,
+          { paddingVertical: 0 },
+        ]}>
+          <TextInput
+            value={filterText}
+            onChangeText={setFilterText}
+            placeholder="Type to search…"
+            placeholderTextColor={theme.colors?.muted || '#999'}
+            style={{ borderWidth: 0, paddingVertical: 10, paddingHorizontal: 8 }}
+          />
+        </View>
+
+        {/* Filtered checkbox list */}
+        <View style={[
+          styles.inputBase,
+          styles.selectMultiple,
+          fieldError ? styles.inputError : null,
+          { maxHeight: 300, marginTop: 6, paddingVertical: 0 },
+        ]}>
+          <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+            {visibleOptions.length === 0 ? (
+              <Text style={[styles.hint, { padding: 8 }]}>
+                No matches for {filterText}
+              </Text>
+            ) : (
+              visibleOptions.map((option) => (
+                <SelectOptionItem
+                  key={option.name}
+                  option={option}
+                  isSelected={localSelected.has(option.name)}
+                  onToggle={handleToggle}
+                  theme={theme}
+                  styles={styles}
+                  language={language}
+                  schemaLanguage={schemaLanguage}
+                />
+              ))
+            )}
+          </ScrollView>
+        </View>
+
+        {fieldError && <Text style={styles.errorText}>{fieldError}</Text>}
+      </>
+    );
+  }
+
+  // ---- Minimal appearance (unchanged) ----
   if (isMinimal) {
     return (
       <>
@@ -264,7 +343,7 @@ const SelectMultiple = ({ element, globalValue }) => {
     );
   }
 
-  // Default appearance (original)
+  // ---- Default appearance (unchanged) ----
   return (
     <>
       {label && (

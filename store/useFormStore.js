@@ -2,6 +2,7 @@
 
 import * as Crypto from 'expo-crypto';
 import { create } from 'zustand';
+import { parseDbParameters } from '../lib/form/dbFieldParams';
 import { evaluateCalculation, evaluateODKExpression, filterOptions } from '../lib/form/odkEngine';
 
 export const useFormStore = create((set, get) => ({
@@ -17,6 +18,7 @@ export const useFormStore = create((set, get) => ({
     filteredOptionsCache: new Map(),
     _fieldDependencies: new Map(),
     _calculateFields: [],
+    _dbFields: [],
 
 
 
@@ -26,6 +28,7 @@ export const useFormStore = create((set, get) => ({
         // Pre-compute field dependencies
         const fieldDependencies = new Map();
         const calculateFields = [];
+        const dbFields = [];
 
         if (schema?.form_defn?.pages) {
             for (const page of schema.form_defn.pages) {
@@ -42,6 +45,9 @@ export const useFormStore = create((set, get) => ({
                                 dependencies: uniqueDeps,
                                 options: field.options || []
                             });
+                        }
+                        if (field.type === 'select_one_db' || field.type === 'select_multiple_db') {
+                            dbFields.push({ ...field, _db: parseDbParameters(field.parameters || '') });
                         }
                         const calcExpr = field.calculation || field.calculate;
                         if (field.type === 'calculate' && calcExpr) {
@@ -60,6 +66,7 @@ export const useFormStore = create((set, get) => ({
             workflowAction: workflowAction || null,
             currentPage: 0,
             errors: {},
+            _dbFields: dbFields,
             language: defaultLang,
             _fieldDependencies: fieldDependencies,
             filteredOptionsCache: new Map(),
@@ -122,6 +129,9 @@ export const useFormStore = create((set, get) => ({
 
     getFilteredOptions: (field) => {
         const state = get();
+        if (field?.type === 'select_one_db' || field?.type === 'select_multiple_db') {
+            return field.options || [];   
+        }
 
         if (!field?.options?.length) return [];
         if (!field.choice_filter) return field.options;
@@ -186,7 +196,7 @@ export const useFormStore = create((set, get) => ({
         set({ formData: finalData });
         get().invalidateCacheForField(name);
 
-        
+
     },
 
     batchUpdateFields: (updates) => {
@@ -292,6 +302,7 @@ export const useFormStore = create((set, get) => ({
         errors: {},
         currentPage: 0,
         formUUID: null,
+        _dbFields: [],
         filteredOptionsCache: new Map(),
         _fieldDependencies: new Map()
     })

@@ -10,8 +10,10 @@ import imagePickerField from './form/elements/ImagePickerField';
 import NoteField from './form/elements/NoteField';
 import NumberInputField from './form/elements/NumberInput';
 import SelectMultipleField from './form/elements/SelectMultiple';
+import SelectMultipleDbField from './form/elements/SelectMultipleDb';
 import SelectMultipleFromFileField from './form/elements/SelectMultipleFromFile';
 import SelectOneField from './form/elements/SelectOne';
+import SelectOneDbField from './form/elements/SelectOneDb';
 import SelectOneFromFile from './form/elements/SelectOneFromFile';
 import TextInputField from './form/elements/TextInput';
 
@@ -29,6 +31,8 @@ const elementComponents = {
   geopoint: GeoPoint,
   image: imagePickerField,
   barcode: BarcodeField,
+  select_one_db: SelectOneDbField,
+  select_multiple_db: SelectMultipleDbField,
 };
 
 const RelevanceWrapper = ({ field }) => {

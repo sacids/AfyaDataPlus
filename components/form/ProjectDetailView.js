@@ -47,10 +47,32 @@ const ProjectDetailView = ({ project }) => {
   // always available. Fall back so the first render is never undefined.
   const activeProject = currentProject?.project ?? project ?? null;
 
+
+
   const appendLog = (message) => {
-    if (!message) return;
+    if (message === null || message === undefined) return;
+
+    // Coerce anything to a string; also handle Error objects nicely
+    let text;
+    if (typeof message === 'string') {
+      text = message;
+    } else if (message instanceof Error) {
+      text = message.message || String(message);
+    } else if (typeof message === 'object') {
+      try {
+        text = JSON.stringify(message);
+      } catch {
+        text = String(message);
+      }
+    } else {
+      text = String(message);
+    }
+
+    if (!text) return;
+
     setSyncLogs((prev) => {
-      const next = prev ? prev + '\n' + message : message;
+      const base = typeof prev === 'string' ? prev : '';
+      const next = base ? base + '\n' + text : text;
       const lines = next.split('\n');
       return lines.length > MAX_LOG_LINES ? lines.slice(-MAX_LOG_LINES).join('\n') : next;
     });
