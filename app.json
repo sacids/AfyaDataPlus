@@ -38,7 +38,8 @@
         "expo-build-properties",
         {
           "android": {
-            "allowNativeHeapPointerTagging": false
+            "allowNativeHeapPointerTagging": false,
+            "enableMinifyInReleaseBuilds": true
           }
         }
       ],
