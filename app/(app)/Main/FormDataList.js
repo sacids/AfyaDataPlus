@@ -80,7 +80,7 @@ export default function FormDataList() {
   }, [user?.globalUsername, currentProject?.project, currentData?.original_uuid, t]);
 
   const initialize = useCallback(async () => {
-    setRefreshing(true);
+    setRefreshing(true); 
     try {
       await fetchData();
     } catch (error) {

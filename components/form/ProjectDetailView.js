@@ -45,7 +45,14 @@ const ProjectDetailView = ({ project }) => {
   // Single source of truth for "which project are we syncing/queries".
   // currentProject is hydrated from the store, but `project` prop is
   // always available. Fall back so the first render is never undefined.
-  const activeProject = currentProject?.project ?? project ?? null;
+  //const activeProject = currentProject?.project ?? project ?? null;
+
+  const activeProject = useMemo(() => {
+    const p = currentProject?.project ?? project ?? null;
+    // Ensure it's a scalar ID, not an object
+    if (p && typeof p === 'object') return p.project ?? p.id ?? null;
+    return p;
+  }, [currentProject, project]);
 
 
 

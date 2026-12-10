@@ -144,6 +144,7 @@ const FormDataView = ({ formData }) => {
 
 
     useEffect(() => {
+        let cancelled = false;
         async function load() {
 
             try {
@@ -179,6 +180,7 @@ const FormDataView = ({ formData }) => {
 
                         if (workflowData?.length > 0) {
 
+                            if (cancelled) return;
                             setWorkflowRuntime(workflowData[0]);
 
                             const currentState = workflowData[0].workflow_state;
@@ -241,8 +243,12 @@ const FormDataView = ({ formData }) => {
                 console.error("Error loading FormDataView:", error);
             } finally {
                 // 3. CRITICAL: This was missing. Without this, 'ready' stays false.
-                markAsSeen();
-                setReady(true);
+
+                if (!cancelled) {
+                    markAsSeen();
+                    setReady(true);
+                }
+
             }
         }
 
@@ -260,14 +266,16 @@ const FormDataView = ({ formData }) => {
 
         if (formData) {
             load();
+
         }
 
         return () => {
-            // Optional cleanup when the screen loses focus
+            cancelled = true;
         };
     }, [formData]); // Re-run if a different record is selected
 
-    if (!ready) return <ActivityIndicator style={{ flex: 1 }} />;
+    //if (!ready) return <ActivityIndicator style={{ flex: 1 }} />;
+    if (!ready || !schema?.form_defn) return <ActivityIndicator style={{ flex: 1 }} />;
 
     return (
         <>
@@ -644,8 +652,8 @@ const FormDataView = ({ formData }) => {
                             ]}
                             onPress={() => {
                                 setWorkflowModalVisible(false);
-                                setCurrentData(null);
-                                router.push(`/Main/`);
+                                router.push('/Main/');
+                                requestAnimationFrame(() => setCurrentData(null));
                             }}
                         >
 

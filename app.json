@@ -2,7 +2,7 @@
   "expo": {
     "name": "AfyaDataPlus",
     "slug": "AfyaDataPlus",
-    "version": "4.11.3",
+    "version": "4.11.5",
     "orientation": "portrait",
     "icon": "./assets/images/AfyaDataLogoIcon.png",
     "scheme": "afyadataplus",
@@ -25,7 +25,7 @@
         }
       },
       "package": "tz.co.kamili.afyadata",
-      "versionCode": 40
+      "versionCode": 41
     },
     "web": {
       "bundler": "metro",

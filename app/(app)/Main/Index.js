@@ -26,13 +26,23 @@ function screenReducer(state, action) {
         case 'SET_PROJECT_LIST':
             return { ...state, status: 'success', mode: 'projectList', list: action.payload, data: null };
         case 'SET_PROJECT_DETAIL':
-            return { 
-                ...state, 
-                status: 'success', 
-                mode: 'projectDetail', 
+            // currentProject may be { project: <id>, ... } or a row
+            const projectId = action.payload?.project ?? action.payload?.id ?? action.payload;
+            return {
+                ...state,
+                status: 'success',
+                mode: 'projectDetail',
+                list: action.payload?.forms || [],
+                data: action.payload
+            };
+        case 'SET_PROJECT_DETAIL1':
+            return {
+                ...state,
+                status: 'success',
+                mode: 'projectDetail',
                 // Fallback gracefully if payroll structural attributes are flat objects
-                list: action.payload?.forms || [], 
-                data: action.payload?.project || action.payload 
+                list: action.payload?.forms || [],
+                data: action.payload?.project || action.payload
             };
         case 'SET_FORM_DETAIL':
             return { ...state, status: 'success', mode: 'formDetail', data: action.payload };
@@ -62,10 +72,12 @@ export default function FormDataOrProjectListScreen() {
                 }
             }
 
-            if (currentProject) {
+            if (currentProject?.project) {
                 dispatch({ type: 'SET_PROJECT_DETAIL', payload: currentProject });
                 return;
             }
+
+
 
             // Fallback to Project List
             const projectWithStats = await select('projects', 'active = 1 ORDER BY sort_order');
@@ -97,7 +109,7 @@ export default function FormDataOrProjectListScreen() {
     return (
         <ScreenWrapper>
             {state.mode === 'formDetail' && state.data && (
-                <FormDataView formData={state.data} />
+                <FormDataView formData={state.data} key={state.data.uuid} />
             )}
 
             {state.mode === 'projectDetail' && (

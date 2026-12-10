@@ -27,8 +27,6 @@ const csvCache = new Map();
 const loadCsvForProject = async (projectId, fileName) => {
     if (!projectId || !fileName) return null;
 
-    const bare = fileName.replace(/\.csv$/i, '');
-    console.log('bare', bare, projectId)
     const rows = await select(
         'project_csv_files',
         'project_id = ? AND name = ?',
