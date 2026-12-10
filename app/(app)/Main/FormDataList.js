@@ -1,8 +1,10 @@
 import { Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   ScrollView,
@@ -10,329 +12,136 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import FormDataHeader from '../../../components/FormDataHeader';
 import FormDataItem from '../../../components/FormDataItem';
-import { getFormData, update } from '../../../utils/database';
-
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getStyles } from '../../../constants/styles';
 import { useTheme } from '../../../context/ThemeContext';
-
-import { useFocusEffect } from '@react-navigation/native';
 import { useAuthStore } from '../../../store/authStore';
 import { useFilterStore } from '../../../store/filterStore';
 import useProjectStore from '../../../store/projectStore';
+import { getFormData, update } from '../../../utils/database';
 import { handleFormSubmission } from '../../../utils/services';
 
 export default function FormDataList() {
   const router = useRouter();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const theme = useTheme();
+  const styles = getStyles(theme);
+
+  const { user } = useAuthStore();
+  const activeFilter = useFilterStore((state) => state.activeFilter);
+  const { currentProject, setCurrentData, currentData } = useProjectStore();
+
   const [data, setData] = useState([]);
-  const [menuVisible, setMenuVisible] = useState(false);
   const [filteredData, setFilteredData] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchBar, setShowSearchBar] = useState(false);
-  const [selectAll, setSelectAll] = useState(false);
   const [swipedItemId, setSwipedItemId] = useState(null);
-  const [getFormStatus, setGetFormStatus] = useState(t('sync:readyToSync'));
   const [submittingIds, setSubmittingIds] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [showFormStatus, setShowFormStatus] = useState(false);
-  const resetSwipeRef = useRef(null);
-  //const selectedTag = useFilterStore((state) => state.filter);
-  const activeFilter = useFilterStore((state) => state.activeFilter);
-  const { currentProject, setCurrentData, currentData } = useProjectStore();
-  const insets = useSafeAreaInsets();
-  const { user } = useAuthStore()
+  const [formStatus, setFormStatus] = useState(t('sync:readyToSync'));
 
+  // Keyed reset functions so every row can be reset independently
+  const resetSwipeRef = useRef(new Map());
+  const isMountedRef = useRef(true);
 
-  const theme = useTheme();
-  const styles = getStyles(theme);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-  const fetchData = async () => {
+  // ---------- Data Fetching ----------
+  const fetchSeqRef = useRef(0);
+
+  const fetchData = useCallback(async () => {
+    if (!currentProject?.project) return;
+    const seq = ++fetchSeqRef.current;
     try {
-      let results = []
-      if (currentData) {
-        results = await getFormData(user?.globalUsername, currentProject?.project, currentData.original_uuid, false);
-      } else {
-        results = await getFormData(user?.globalUsername, currentProject?.project, false);
-      }
-
-      //console.log('fetchData', JSON.stringify(results, null, 2))
-
-
+      const results = currentData?.original_uuid
+        ? await getFormData(user?.globalUsername, currentProject.project, currentData.original_uuid, false)
+        : await getFormData(user?.globalUsername, currentProject.project, null, false);
+      if (seq !== fetchSeqRef.current) return;   // a newer fetch started; drop this one
       setData(results);
-      setFilteredData(results);
-
+      setSelectedIds((prev) => prev.filter((id) => results.some((r) => r.id === id)));
     } catch (error) {
+      if (seq !== fetchSeqRef.current) return;
       console.error('Error fetching data:', error);
-      Alert.alert(
-        t('errors:errorTitle'),
-        t('errors:failedLoad')
-      );
+      Alert.alert(t('errors:errorTitle'), t('errors:failedLoad'));
     }
-  };
+  }, [user?.globalUsername, currentProject?.project, currentData?.original_uuid, t]);
 
-  const toggleSelection = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const toggleSelectAll = () => {
-    if (selectAll) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(filteredData.map((item) => item.id));
-    }
-    setSelectAll(!selectAll);
-  };
-
-  const clearSelections = () => {
-    setSelectedIds([]);
-    setSelectAll(false);
-  };
-
-  const confirmAndHandleAction = async (uuid, action) => {
-    let message = '';
-    let alertTitle = '';
-
-    switch (action) {
-      case 'delete':
-        message = t('data:confirmDelete');
-        alertTitle = t('data:confirmAction');
-        break;
-      case 'archive':
-        message = t('data:confirmArchive');
-        alertTitle = t('data:confirmAction');
-        break;
-      case 'submit':
-        message = t('forms:submitForm') + '?';
-        alertTitle = t('alerts:confirmation');
-        break;
-      default:
-        message = t('alerts:confirmation');
-        alertTitle = t('alerts:confirmation');
-    }
-
-    Alert.alert(alertTitle, message, [
-      { text: t('common:cancel'), style: 'cancel' },
-      {
-        text: t('common:ok'),
-        onPress: async () => {
-          if (action === 'submit') {
-            // Submit logic will be handled elsewhere
-            return;
-          } else {
-            try {
-              await update(
-                'form_data',
-                { [action === 'delete' ? 'deleted' : 'archived']: 1 },
-                'uuid = ?',
-                [uuid]
-              );
-              await fetchData();
-              clearSelections();
-            } catch (error) {
-              console.error(`Error performing ${action}:`, error);
-              Alert.alert(
-                t('errors:errorTitle'),
-                t('errors:failedDelete')
-              );
-            }
-          }
-        },
-      },
-    ]);
-  };
-
-  const handleBulkAction = async (action) => {
-    for (const id of selectedIds) {
-      const item = data.find((d) => d.id === id);
-      if (item) await confirmAndHandleAction(item.uuid, action);
-    }
-  };
-
-  const handleSwipeChange = (id, isSwiped) => {
-    setSwipedItemId(isSwiped ? id : null);
-  };
-
-  // In FormDataList.js
-  const doSubmit = async (data = []) => {
-    const itemsToSubmit = Array.isArray(data) ? data : [data];
-    //console.log('do submit', itemsToSubmit)
-    // Pass a callback to handleFormSubmission
-    try {
-
-      Alert.alert(
-        t('alerts:confirmSubmission'),
-        t('alerts:submissionConfirm', { count: data.length }),
-        [
-          {
-            text: t('common:cancel'),
-            style: 'cancel',
-            onPress: () => console.log('Submission cancelled')
-          },
-          {
-            text: t('common:submit'),
-            onPress: async () => {
-              await handleFormSubmission(itemsToSubmit, (id, loading) => {
-                setSubmittingIds(prev =>
-                  loading ? [...prev, id] : prev.filter(item => item !== id)
-                );
-              });
-            }
-          }
-        ],
-        { cancelable: false }
-      );
-
-
-      await fetchData();
-    } catch (error) {
-      console.error("Submission failed", error);
-    } finally {
-      clearSelections();
-    }
-  };
-
-  const actOnData = (item) => {
-    if (item.status.toLowerCase() === 'draft') {
-      router.push('/Form/New?fdata_id=' + item.id);
-    } else {
-      setCurrentData(item);
-      router.push(`/Main/`);
-    }
-  };
-
-  const renderItem = ({ item }) => (
-    <FormDataItem
-      item={item}
-      isSubmitting={submittingIds.includes(item.id)}
-      isSelected={selectedIds.includes(item.id)}
-      toggleSelection={toggleSelection}
-      onPress={() => actOnData(item)}
-      onLongPress={() => item.status !== 'sent' && doSubmit(item)}
-      onAction={confirmAndHandleAction}
-      onSwipeChange={(isSwiped) => handleSwipeChange(item.id, isSwiped)}
-      setResetSwipe={(resetFn) => (resetSwipeRef.current = resetFn)}
-    />
-  );
-
-  async function initialize() {
+  const initialize = useCallback(async () => {
+    setRefreshing(true);
     try {
       await fetchData();
     } catch (error) {
       console.error('Error during initialization:', error);
+      if (!isMountedRef.current) return;
       Alert.alert(
         t('errors:errorTitle'),
-        t('errors:failedLoad') + ': ' + error.message
+        `${t('errors:failedLoad')}: ${error.message}`
       );
+    } finally {
+      if (isMountedRef.current) setRefreshing(false);
     }
-  }
+  }, [fetchData, t]);
 
   useFocusEffect(
     useCallback(() => {
       initialize();
       return () => {
-        // Optional cleanup when the screen loses focus
+        // cleanup if needed
       };
-    }, [currentProject?.project])
+    }, [initialize])
   );
 
-  useEffect(() => {
-    initialize();
-    return () => {
-      // Optional cleanup when the screen loses focus
-    };
-  }, []);
-
-
-
-
-  // useEffect(() => {
-  //   let tempData = [...data];
-
-  //   // 1. Text Search Filter Processing
-  //   if (searchQuery) {
-  //     const sq = searchQuery.toLowerCase();
-  //     tempData = tempData.filter((item) =>
-  //       item.title && item.title.toLowerCase().includes(sq)
-  //     );
-  //   }
-
-  //   // 2. Dynamic Tag Store Processing 
-
-  //   // Inside your data-filtering useEffect hook in FormDataList.js:
-  //   if (activeFilter) {
-  //     const { key, value } = activeFilter;
-
-  //     if (key === 'archived' && value === true) {
-  //       tempData = tempData.filter((item) => item.archived);
-  //     } else {
-  //       // For all tags other than 'Archived' itself, implicitly hide archived items
-  //       tempData = tempData.filter((item) => !item.archived);
-
-  //       if (key === 'has_seen' && value === 0) {
-  //         // Isolate items where has_seen is explicitly 0 (Unseen / New)
-  //         tempData = tempData.filter((item) => item.has_seen === 0);
-  //       }
-  //       else if (value !== 'All') {
-  //         // Fallback to normal column matching for string states (e.g. status)
-  //         tempData = tempData.filter((item) =>
-  //           item[key] !== undefined &&
-  //           item[key] !== null &&
-  //           String(item[key]).toLowerCase() === String(value).toLowerCase()
-  //         );
-  //       }
-  //     }
-  //   }
-
-  //   setFilteredData(tempData);
-  // }, [data, searchQuery, activeFilter]);
-
+  // ---------- Filtering ----------
 
   useEffect(() => {
     let tempData = [...data];
 
-    // 1. Text Search Filter Processing
     if (searchQuery) {
       const sq = searchQuery.toLowerCase();
-      tempData = tempData.filter((item) =>
-        item.title && item.title.toLowerCase().includes(sq)
+      tempData = tempData.filter(
+        (item) => item.title && item.title.toLowerCase().includes(sq)
       );
     }
 
-    // 2. Dynamic Tag Store Processing 
     if (activeFilter) {
       const { key, value, isMetaJson } = activeFilter;
 
       if (key === 'archived' && value === true) {
         tempData = tempData.filter((item) => item.archived);
       } else {
-        // Implicitly hide archived items for regular tags
         tempData = tempData.filter((item) => !item.archived);
 
         if (key === 'has_seen' && value === 0) {
           tempData = tempData.filter((item) => item.has_seen === 0);
-        }
-        else if (value !== 'All') {
+        } else if (value !== 'All') {
           if (isMetaJson || key.startsWith('meta__')) {
-            // Filter based on nested form_data JSON fields (e.g. meta__tag)
-            tempData = tempData.filter((item) =>
-              item.form_data &&
-              item.form_data[key] !== undefined &&
-              String(item.form_data[key]).toLowerCase() === String(value).toLowerCase()
+            tempData = tempData.filter(
+              (item) =>
+                item.form_data &&
+                item.form_data[key] !== undefined &&
+                String(item.form_data[key]).toLowerCase() ===
+                String(value).toLowerCase()
             );
           } else {
-            // Fallback to normal column matching for root-level properties (e.g. status)
-            tempData = tempData.filter((item) =>
-              item[key] !== undefined &&
-              item[key] !== null &&
-              String(item[key]).toLowerCase() === String(value).toLowerCase()
+            tempData = tempData.filter(
+              (item) =>
+                item[key] !== undefined &&
+                item[key] !== null &&
+                String(item[key]).toLowerCase() ===
+                String(value).toLowerCase()
             );
           }
         }
@@ -340,12 +149,325 @@ export default function FormDataList() {
     }
 
     setFilteredData(tempData);
+
+    // Prune any selection that is no longer visible
+    setSelectedIds((prev) =>
+      prev.filter((id) => tempData.some((item) => item.id === id))
+    );
   }, [data, searchQuery, activeFilter]);
 
+  // ---------- Selection ----------
+
+  const allSelected = useMemo(
+    () =>
+      filteredData.length > 0 && selectedIds.length === filteredData.length,
+    [filteredData, selectedIds]
+  );
+
+  const toggleSelection = useCallback((id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredData.map((item) => item.id));
+    }
+  }, [allSelected, filteredData]);
+
+  const clearSelections = useCallback(() => {
+    setSelectedIds([]);
+  }, []);
+
+  // ---------- Low-level action appliers ----------
+
+  const applySoftFlagToUuids = useCallback(
+    async (uuids, column) => {
+      if (!uuids.length) return;
+      const placeholders = uuids.map(() => '?').join(',');
+      await update(
+        'form_data',
+        { [column]: 1 },
+        `uuid IN (${placeholders})`,
+        uuids
+      );
+    },
+    []
+  );
+
+  // Resolves visible IDs to their UUIDs
+  const resolveUuids = useCallback(
+    (ids) => {
+      const byId = new Map(data.map((d) => [d.id, d]));
+      return ids
+        .map((id) => byId.get(id)?.uuid)
+        .filter(Boolean);
+    },
+    [data]
+  );
+
+  // ---------- Single-item actions (from swipe / context menu) ----------
+
+  const confirmSingleAction = useCallback(
+    (uuid, action) => {
+      if (!uuid) return;
+
+      let message = '';
+      let alertTitle = '';
+      switch (action) {
+        case 'delete':
+          message = t('data:confirmDelete');
+          alertTitle = t('data:confirmAction');
+          break;
+        case 'archive':
+          message = t('data:confirmArchive');
+          alertTitle = t('data:confirmAction');
+          break;
+        case 'submit': {
+          const item = data.find((d) => d.uuid === uuid);
+          if (!item) return;
+          submitItems([item]);
+          return;
+        }
+        default:
+          message = t('alerts:confirmation');
+          alertTitle = t('alerts:confirmation');
+      }
+
+      Alert.alert(alertTitle, message, [
+        { text: t('common:cancel'), style: 'cancel' },
+        {
+          text: t('common:ok'),
+          onPress: async () => {
+            try {
+              await applySoftFlagToUuids(
+                [uuid],
+                action === 'delete' ? 'deleted' : 'archived'
+              );
+              await fetchData();
+            } catch (error) {
+              console.error(`Error performing ${action}:`, error);
+              Alert.alert(t('errors:errorTitle'), t('errors:failedDelete'));
+            }
+          },
+        },
+      ]);
+    },
+    [applySoftFlagToUuids, fetchData, data, t] // submitItems referenced below via hoisting-safe pattern
+  );
+
+  // ---------- Bulk actions ----------
+
+  /**
+   * Unified bulk action handler: confirms ONCE, then applies to all selected.
+   * Supports: 'delete' | 'archive' | 'submit'
+   */
+  const handleBulkAction = useCallback(
+    async (action) => {
+      if (!selectedIds.length) return;
+
+      const uuids = resolveUuids(selectedIds);
+      if (!uuids.length) return;
+
+      const confirmCopy = {
+        delete: {
+          title: t('data:confirmAction'),
+          message: t('data:confirmBulkDelete', {
+            count: uuids.length,
+            defaultValue: `Delete ${uuids.length} item(s)?`,
+          }),
+        },
+        archive: {
+          title: t('data:confirmAction'),
+          message: t('data:confirmBulkArchive', {
+            count: uuids.length,
+            defaultValue: `Archive ${uuids.length} item(s)?`,
+          }),
+        },
+        submit: {
+          title: t('alerts:confirmation'),
+          message: t('alerts:submissionConfirm', { count: uuids.length }),
+        },
+      }[action];
+
+      if (!confirmCopy) return;
+
+      Alert.alert(confirmCopy.title, confirmCopy.message, [
+        { text: t('common:cancel'), style: 'cancel' },
+        {
+          text: t('common:ok'),
+          onPress: async () => {
+            if (action === 'submit') {
+              const itemsToSubmit = data.filter((d) =>
+                selectedIds.includes(d.id)
+              );
+              await submitItems(itemsToSubmit, { skipConfirm: true });
+              return;
+            }
+
+            try {
+              await applySoftFlagToUuids(
+                uuids,
+                action === 'delete' ? 'deleted' : 'archived'
+              );
+              await fetchData();
+              clearSelections();
+            } catch (error) {
+              console.error(`Error performing bulk ${action}:`, error);
+              Alert.alert(
+                t('errors:errorTitle'),
+                t('errors:failedDelete')
+              );
+            }
+          },
+        },
+      ]);
+    },
+    [
+      selectedIds,
+      resolveUuids,
+      applySoftFlagToUuids,
+      fetchData,
+      clearSelections,
+      data,
+      t,
+      // submitItems referenced via stable ref below
+    ]
+  );
+
+  // ---------- Submission ----------
+
+  const submitItems = useCallback(
+    async (itemsToSubmit, { skipConfirm = false } = {}) => {
+      const items = Array.isArray(itemsToSubmit)
+        ? itemsToSubmit
+        : [itemsToSubmit];
+
+      if (!items.length) return;
+
+      const doSubmit = async () => {
+        try {
+          await handleFormSubmission(items, (id, loading) => {
+            if (!isMountedRef.current) return;
+            setSubmittingIds((prev) =>
+              loading
+                ? [...new Set([...prev, id])]
+                : prev.filter((x) => x !== id)
+            );
+          });
+        } catch (error) {
+          console.error('Submission failed', error);
+        } finally {
+          if (isMountedRef.current) {
+            setSubmittingIds([]);
+            clearSelections();
+            await fetchData();
+          }
+        }
+      };
+
+      if (skipConfirm) {
+        await doSubmit();
+        return;
+      }
+
+      Alert.alert(
+        t('alerts:confirmSubmission'),
+        t('alerts:submissionConfirm', { count: items.length }),
+        [
+          {
+            text: t('common:cancel'),
+            style: 'cancel',
+            onPress: () => console.log('Submission cancelled'),
+          },
+          { text: t('common:submit'), onPress: doSubmit },
+        ],
+        { cancelable: false }
+      );
+    },
+    [clearSelections, fetchData, t]
+  );
+
+  // ---------- Item interaction ----------
+
+  const actOnData = useCallback(
+    (item) => {
+      if (item.status.toLowerCase() === 'draft') {
+        router.push('/Form/New?fdata_id=' + item.id);
+      } else {
+        setCurrentData(item);
+        router.push(`/Main/`);
+      }
+    },
+    [router, setCurrentData]
+  );
+
+  const handleSwipeChange = useCallback((id, isSwiped) => {
+    setSwipedItemId((prev) => {
+      if (isSwiped) {
+        // Close previously opened row
+        const prevReset = prev !== null ? resetSwipeRef.current.get(prev) : null;
+        if (prevReset && prev !== id) prevReset();
+        return id;
+      }
+      return prev === id ? null : prev;
+    });
+  }, []);
+
+  const registerResetSwipe = useCallback((id, resetFn) => {
+    if (resetFn) resetSwipeRef.current.set(id, resetFn);
+    else resetSwipeRef.current.delete(id);
+  }, []);
+
+  // ---------- Memoized render ----------
+
+  const renderItem = useCallback(
+    ({ item }) => (
+      <FormDataItem
+        item={item}
+        isSubmitting={submittingIds.includes(item.id)}
+        isSelected={selectedIds.includes(item.id)}
+        toggleSelection={toggleSelection}
+        onPress={() => actOnData(item)}
+        onAction={(uuid, action) => confirmSingleAction(uuid, action)}
+        onSwipeChange={(isSwiped) => handleSwipeChange(item.id, isSwiped)}
+        setResetSwipe={(resetFn) => registerResetSwipe(item.id, resetFn)}
+      />
+    ),
+    [
+      submittingIds,
+      selectedIds,
+      toggleSelection,
+      actOnData,
+      confirmSingleAction,
+      handleSwipeChange,
+      registerResetSwipe,
+    ]
+  );
+
+  // ---------- Render ----------
+
   return (
-    <View style={[styles.pageContainer, { paddingBottom: insets.bottom, paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.pageContainer,
+        { paddingBottom: insets.bottom, paddingTop: insets.top },
+      ]}
+    >
       {selectedIds.length > 0 && (
-        <View style={[lstyles.actionBar, styles.pageContainer]}>
+        <View
+          style={[
+            lstyles.actionBar,
+            {
+              top: insets.top,
+              backgroundColor: theme.colors.card,
+              borderBottomColor: theme.colors.inputBorder,
+            },
+          ]}
+        >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
             <TouchableOpacity onPress={clearSelections}>
               <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
@@ -355,7 +477,7 @@ export default function FormDataList() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
             <TouchableOpacity onPress={toggleSelectAll} style={styles.checkboxRow}>
               <MaterialIcons
-                name={selectAll ? 'check-box' : 'check-box-outline-blank'}
+                name={allSelected ? 'check-box' : 'check-box-outline-blank'}
                 size={26}
                 color={theme.colors.text}
               />
@@ -366,21 +488,35 @@ export default function FormDataList() {
             <TouchableOpacity onPress={() => handleBulkAction('delete')}>
               <MaterialIcons name="delete" size={26} color={theme.colors.text} />
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => doSubmit(data.filter(item => selectedIds.includes(item.id)))}>
-              <MaterialCommunityIcons name="upload-multiple" size={26} color={theme.colors.text} />
+            <TouchableOpacity onPress={() => handleBulkAction('submit')}>
+              <MaterialCommunityIcons
+                name="upload-multiple"
+                size={26}
+                color={theme.colors.text}
+              />
             </TouchableOpacity>
           </View>
         </View>
       )}
 
       {showSearchBar && (
-        <View style={[lstyles.actionBar, styles.pageContainer]}>
+        <View
+          style={[
+            lstyles.searchBar,
+            {
+              top: insets.top,
+              backgroundColor: theme.colors.card,
+              borderBottomColor: theme.colors.inputBorder,
+            },
+          ]}
+        >
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder={t('data:searchPlaceholder')}
             placeholderTextColor={theme.colors.secText}
-            style={styles.textInput}
+            style={[styles.textInput, { flex: 1 }]}
+            autoFocus
           />
           <Ionicons
             name="close-circle-outline"
@@ -394,26 +530,30 @@ export default function FormDataList() {
         </View>
       )}
 
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 15, paddingVertical: 10 }}>
-        <Text
-          style={[styles.pageTitle, { flexShrink: 1 }]}
-          numberOfLines={1}
-        >
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          paddingHorizontal: 15,
+          paddingVertical: 10,
+        }}
+      >
+        <Text style={[styles.pageTitle, { flexShrink: 1 }]} numberOfLines={1}>
           {currentProject?.title || t('projects:projectDetails')}
         </Text>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-          <TouchableOpacity onPress={() => setShowSearchBar(!showSearchBar)}>
-            <MaterialIcons name='search' size={24} color={theme.colors.text} />
+          <TouchableOpacity onPress={() => setShowSearchBar((v) => !v)}>
+            <MaterialIcons name="search" size={24} color={theme.colors.text} />
           </TouchableOpacity>
         </View>
       </View>
 
-
       <View style={{ flex: 1 }}>
         {showFormStatus ? (
           <ScrollView style={{ padding: 15 }}>
-            <Text style={[{ paddingVertical: 10, color: theme.colors.secText }]}>
-              {getFormStatus}
+            <Text style={{ paddingVertical: 10, color: theme.colors.secText }}>
+              {formStatus}
             </Text>
             <TouchableOpacity
               style={{
@@ -427,7 +567,7 @@ export default function FormDataList() {
                 alignSelf: 'flex-start',
               }}
               onPress={() => {
-                setGetFormStatus('');
+                setFormStatus('');
                 setShowFormStatus(false);
               }}
             >
@@ -438,10 +578,12 @@ export default function FormDataList() {
           <FlatList
             data={filteredData}
             renderItem={renderItem}
-            keyExtractor={(item) => item.id.toString()}
+            keyExtractor={(item) => String(item.id ?? item.uuid)}
             scrollEventThrottle={16}
             contentContainerStyle={lstyles.flatListContent}
             style={lstyles.flatList}
+            refreshing={refreshing}
+            onRefresh={initialize}
             ListHeaderComponent={<FormDataHeader data={data} />}
             ListEmptyComponent={
               <Text style={{ padding: 20, color: theme.colors.text }}>
@@ -452,9 +594,18 @@ export default function FormDataList() {
         )}
       </View>
 
+      {refreshing && filteredData.length === 0 && (
+        <View style={lstyles.loadingOverlay} pointerEvents="none">
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+        </View>
+      )}
 
       <TouchableOpacity
-        style={[styles.fab, styles.fabContent, { backgroundColor: theme.colors.primary }]}
+        style={[
+          styles.fab,
+          styles.fabContent,
+          { backgroundColor: theme.colors.primary },
+        ]}
         onPress={() => router.push(`/Form/List?id=${1}`)}
       >
         <MaterialIcons name="add-box" size={24} color="lightgray" />
@@ -467,87 +618,37 @@ const lstyles = StyleSheet.create({
   flatList: {
     flex: 1,
   },
-  title: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#f1f1f1',
-  },
   flatListContent: {
     paddingBottom: 80,
   },
   actionBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 100,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 15,
-    paddingTop: 40,
-    paddingBottom: 10,
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 100,
-  },
-  actionText: {
-    fontWeight: '600',
-    fontSize: 18,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  actionIcons: {
-    flexDirection: 'row',
-    gap: 16,
-  },
-  selectRow: {
-    marginTop: 8,
-    flexDirection: 'row',
-  },
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   searchBar: {
-    paddingHorizontal: 16,
-    paddingTop: 50,
-    paddingBottom: 8,
-    backgroundColor: '#414141',
     position: 'absolute',
-    top: 0,
     left: 0,
     right: 0,
-    zIndex: 80,
+    zIndex: 90,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  searchInput: {
-    backgroundColor: 'white',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderColor: '#ccc',
-    borderWidth: 1,
-  },
-  fabLabel: {
-    color: 'white',
-    marginLeft: 8,
-    fontWeight: '600',
-  },
-  overlay: {
+  loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'transparent',
-    zIndex: 100,
-    justifyContent: 'flex-start',
-    alignItems: 'flex-end',
-  },
-  menu: {
-    marginTop: 80,
-    marginRight: 15,
-    borderRadius: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    width: 190,
-    elevation: 5,
-    zIndex: 101,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
   },
 });

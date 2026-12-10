@@ -640,7 +640,6 @@ export const processFormDataBatch = async (records, project_id) => {
             };
 
             if (isExisting) {
-                console.log('update', formDataRecord)
                 const result = await update('form_data', formDataRecord, 'uuid = ?', [record.uuid]);
                 if (result > 0) updated++;
             } else {

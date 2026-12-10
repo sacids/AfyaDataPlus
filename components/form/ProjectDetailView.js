@@ -12,7 +12,11 @@ import { useFilterStore } from '../../store/filterStore'
 import useProjectStore from '../../store/projectStore'
 import { select } from '../../utils/database'
 import { getProjectData, getProjectFiles, getProjectForms, submitProjectData, syncDiseaseKnowledge, syncProjectReactions, syncWorkflowData } from '../../utils/services'
+import { clearSyncCache, isRecentlySynced, markSynced } from '../../utils/syncState'
 import { AppHeader } from '../layout/AppHeader'
+
+const AFYA_LOGO = require('../../assets/images/AfyaDataLogo.png');
+const MAX_LOG_LINES = 500;
 
 const ProjectDetailView = ({ project }) => {
 
@@ -27,8 +31,7 @@ const ProjectDetailView = ({ project }) => {
   const [ready, setReady] = useState(false);
   const [formDefns, setFormDefns] = useState([]);
   const [curProjectStats, setCurrentProjetStats] = useState({});
-  const [logsModalVisible, showLogsModal] = useState(false);
-  const afyadatalogo = require('../../assets/images/AfyaDataLogo.png');
+  const [logsModalVisible, setLogsModalVisible] = useState(false);
 
   const [syncLogs, setSyncLogs] = useState(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -39,9 +42,18 @@ const ProjectDetailView = ({ project }) => {
     data: false,
   });
 
+  // Single source of truth for "which project are we syncing/queries".
+  // currentProject is hydrated from the store, but `project` prop is
+  // always available. Fall back so the first render is never undefined.
+  const activeProject = currentProject?.project ?? project ?? null;
+
   const appendLog = (message) => {
     if (!message) return;
-    setSyncLogs((prev) => prev + (prev ? '\n' : '') + message);
+    setSyncLogs((prev) => {
+      const next = prev ? prev + '\n' + message : message;
+      const lines = next.split('\n');
+      return lines.length > MAX_LOG_LINES ? lines.slice(-MAX_LOG_LINES).join('\n') : next;
+    });
   };
 
   const goToSettings = useMemo(() => [
@@ -51,7 +63,7 @@ const ProjectDetailView = ({ project }) => {
   // Safe wrapper to close and reset logs
   const handleCloseModal = () => {
     setSyncLogs(null);
-    showLogsModal(false);
+    setLogsModalVisible(false);
   };
 
   // Uses React Native core Clipboard string setter
@@ -75,6 +87,9 @@ const ProjectDetailView = ({ project }) => {
       const select_str = `
                       COUNT(*) as total,
                       SUM(CASE WHEN status = 'finalized' THEN 1 ELSE 0 END) as finalized,
+                      SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft,
+                      SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) as sent,
+                      SUM(CASE WHEN archived = 1 THEN 1 ELSE 0 END) as archived,
                       SUM(CASE 
                         WHEN seen_by IS NULL OR seen_by = '' THEN 1
                         WHEN INSTR(',' || seen_by || ',', ',${sanitizedUser},') = 0 THEN 1 
@@ -90,6 +105,10 @@ const ProjectDetailView = ({ project }) => {
 
       return {
         total: result[0]?.total || 0,
+        finalized: result[0]?.finalized || 0,
+        draft: result[0]?.draft || 0,
+        sent: result[0]?.sent || 0,
+        archived: result[0]?.archived || 0,
         unseen: result[0]?.unseen || 0,
       };
     } catch (error) {
@@ -105,45 +124,88 @@ const ProjectDetailView = ({ project }) => {
   };
 
   const refreshProjectData = async () => {
-    const pStats = await getProjectStats(project);
+    if (!activeProject) return;
+    const pStats = await getProjectStats(activeProject);
     setCurrentProjetStats(pStats);
-    const fDefn = await getProjectFormDefinitions(project);
+    const fDefn = await getProjectFormDefinitions(activeProject);
     setFormDefns(fDefn);
   };
 
   useEffect(() => {
-    async function load() {
+    let cancelled = false;
+
+    // PHASE 1 — fast: local DB only
+    async function loadLocal() {
+      if (!activeProject) {
+        if (!cancelled) setReady(true);
+        return;
+      }
       try {
-        const pStats = await getProjectStats(project)
-        setCurrentProjetStats(pStats)
-        const fDefn = await getProjectFormDefinitions(project)
-        setFormDefns(fDefn)
-
-        refreshCredentials();
-        appendLog('Credentials refreshed.');
-        getProjectForms(currentProject?.project, appendLog);
-        appendLog('Syncing reactions...');
-        syncProjectReactions(currentProject?.project, appendLog);
-        appendLog('Syncing Project Data.');
-
-        getProjectData(currentProject?.project, appendLog);
-        appendLog('Syncing workflow data...');
-        syncWorkflowData(currentProject?.project, appendLog);
-        syncDiseaseKnowledge(currentProject?.project, appendLog);
-        appendLog('Disease knowledge synced.');
-        appendLog('Getting Project Files.');
-        await getProjectFiles(currentProject?.project, appendLog);
-        refreshProjectData();
-        appendLog('Project data refreshed.');
-
-      } catch (error) {
-        console.error("Error loading FormDataView:", error);
+        const [pStats, fDefn] = await Promise.all([
+          getProjectStats(activeProject),
+          getProjectFormDefinitions(activeProject),
+        ]);
+        if (cancelled) return;
+        setCurrentProjetStats(pStats);
+        setFormDefns(fDefn);
+      } catch (e) {
+        console.error('local load failed', e);
       } finally {
-        setReady(true);
+        if (!cancelled) setReady(true);   // show UI immediately
       }
     }
-    if (project) load();
-  }, [project]);
+
+    // PHASE 2 — background: check per-scope freshness, run only stale pieces
+    async function loadRemote() {
+      if (!activeProject) return;
+      if (cancelled) return;
+
+      try {
+        // Independently check each scope so the per-button markSynced calls
+        // actually pay off next mount.
+        const [formsFresh, dataFresh] = await Promise.all([
+          isRecentlySynced(activeProject, 'forms'),
+          isRecentlySynced(activeProject, 'data'),
+        ]);
+
+        if (cancelled) return;
+        if (formsFresh && dataFresh) return;   // nothing to do
+
+        // ---- forms scope ----
+        if (!formsFresh) {
+          await Promise.all([
+            getProjectForms(activeProject, appendLog),
+            syncProjectReactions(activeProject, appendLog),
+            refreshCredentials(),
+          ]);
+          await getProjectFiles(activeProject, appendLog);
+          if (cancelled) return;
+          await markSynced(activeProject, 'forms');
+        }
+
+        // ---- data scope ----
+        if (!dataFresh) {
+          await getProjectData(activeProject, appendLog);
+          await syncWorkflowData(activeProject, appendLog);
+          await syncDiseaseKnowledge(activeProject, appendLog);
+          if (cancelled) return;
+          await markSynced(activeProject, 'data');
+        }
+
+        if (cancelled) return;
+        await refreshProjectData();
+      } catch (e) {
+        console.error('background sync failed', e);
+      }
+    }
+
+    if (!project) return;
+
+    loadLocal();       // await nothing — let UI paint ASAP
+    loadRemote();      // fire in background
+
+    return () => { cancelled = true; };
+  }, [project, currentProject?.project]);
 
   if (!ready) return <ActivityIndicator style={{ flex: 1 }} />;
 
@@ -165,7 +227,7 @@ const ProjectDetailView = ({ project }) => {
           />
         ) : (
           <Image
-            source={afyadatalogo}
+            source={AFYA_LOGO}
             style={{
               position: 'absolute',
               top: 0,
@@ -178,7 +240,11 @@ const ProjectDetailView = ({ project }) => {
           />
         )
       }
-      <AppHeader title={`${currentProject ? currentProject?.instance_url?.replace(/^https?:\/\//, '').replace(/\/$/, '') : ''}`} searchEnabled={false} rightActions={goToSettings} />
+      <AppHeader
+        title={currentProject?.instance_url?.replace(/^https?:\/\//, '').replace(/\/$/, '') ?? ''}
+        searchEnabled={false}
+        rightActions={goToSettings}
+      />
 
       {/* Main Container */}
       <View style={{ flex: 1, paddingHorizontal: 16 }}>
@@ -194,7 +260,6 @@ const ProjectDetailView = ({ project }) => {
                 borderTopLeftRadius: 26,
                 borderBottomRightRadius: 26,
                 backgroundColor: theme.colors.primary + 'D9',
-                //borderColor: darken(0.1, theme.colors.primary),
                 borderColor: theme.colors.primary,
                 borderWidth: 1,
               },
@@ -211,7 +276,7 @@ const ProjectDetailView = ({ project }) => {
               }}
             >
               <Image
-                source={afyadatalogo}
+                source={AFYA_LOGO}
                 style={[localStyles.logoImage, { backgroundColor: theme.colors.background }]}
                 resizeMode="contain"
               />
@@ -239,7 +304,7 @@ const ProjectDetailView = ({ project }) => {
             {syncLogs && (
               <View style={{ width: '100%', alignItems: 'flex-end' }}>
                 <TouchableOpacity
-                  onPress={() => showLogsModal(true)}
+                  onPress={() => setLogsModalVisible(true)}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -317,19 +382,18 @@ const ProjectDetailView = ({ project }) => {
                 setSyncLogs('Starting form sync...');
                 setSyncingStates(prev => ({ ...prev, ['forms']: true }));
                 setIsSyncing(true);
-                const tmp = await select('project_csv_files')
-                console.log('tmp project files', tmp)
                 try {
-                  await getProjectForms(currentProject?.project, appendLog);
+                  await getProjectForms(activeProject, appendLog);
                   appendLog('Syncing reactions...');
-                  await syncProjectReactions(currentProject?.project, appendLog);
+                  await syncProjectReactions(activeProject, appendLog);
                   appendLog('Syncing Project Data.');
                   await refreshCredentials();
                   appendLog('Credentials refreshed.');
                   appendLog('Syncing project files...');
-                  await getProjectFiles(currentProject?.project, appendLog);
+                  await getProjectFiles(activeProject, appendLog);
                   await refreshProjectData();
                   appendLog('Project data refreshed.');
+                  await markSynced(activeProject, 'forms');
                 } catch (e) {
                   appendLog('Error: ' + e.message);
                 } finally {
@@ -337,7 +401,7 @@ const ProjectDetailView = ({ project }) => {
                   setSyncingStates(prev => ({ ...prev, ['forms']: false }));
                 }
               }}
-              disabled={syncingStates.forms}
+              disabled={syncingStates.forms || isSyncing}
               style={[styles.card, localStyles.gridBox, { backgroundColor: theme.colors.inputBackground + 'ED' }]}
             >
               {syncingStates.forms ? (
@@ -374,14 +438,15 @@ const ProjectDetailView = ({ project }) => {
                 setSyncingStates(prev => ({ ...prev, ['data']: true }));
                 try {
                   appendLog('Syncing Project Data.');
-                  await getProjectData(currentProject?.project, appendLog);
+                  await getProjectData(activeProject, appendLog);
                   appendLog('Syncing workflow data...');
-                  await syncWorkflowData(currentProject?.project, appendLog);
+                  await syncWorkflowData(activeProject, appendLog);
                   appendLog('Project data fetched.');
-                  await syncDiseaseKnowledge(currentProject?.project, appendLog);
+                  await syncDiseaseKnowledge(activeProject, appendLog);
                   appendLog('Disease knowledge synced.');
                   await refreshProjectData();
                   appendLog('Project data refreshed.');
+                  await markSynced(activeProject, 'data');
                 } catch (e) {
                   appendLog('Error: ' + e.message);
                 } finally {
@@ -394,13 +459,19 @@ const ProjectDetailView = ({ project }) => {
                 setIsSyncing(true);
                 setSyncingStates(prev => ({ ...prev, ['data']: true }));
                 try {
+                  // Invalidate cache FIRST so a crash mid-sync leaves it stale
+                  await clearSyncCache(activeProject, 'data');
+
                   appendLog('Syncing Project Data.');
-                  await getProjectData(currentProject?.project, appendLog, { incrementalSync: false, forceFullSync: true });
+                  await getProjectData(activeProject, appendLog, { incrementalSync: false, forceFullSync: true });
                   appendLog('Project data fetched.');
-                  await syncDiseaseKnowledge(currentProject?.project, appendLog, true);
+                  await syncDiseaseKnowledge(activeProject, appendLog, true);
                   appendLog('Disease knowledge synced.')
                   await refreshProjectData();
                   appendLog('Project data refreshed.');
+
+                  // Mark ONLY on success
+                  await markSynced(activeProject, 'data', 'full');
                 } catch (e) {
                   appendLog('Error: ' + e.message);
                 } finally {
@@ -408,7 +479,7 @@ const ProjectDetailView = ({ project }) => {
                   setSyncingStates(prev => ({ ...prev, ['data']: false }));
                 }
               }}
-              disabled={syncingStates.data}
+              disabled={syncingStates.data || isSyncing}
               style={[styles.card, localStyles.gridBox, { backgroundColor: theme.colors.inputBackground + 'ED' }]}
             >
               {syncingStates.data ? (
@@ -429,11 +500,12 @@ const ProjectDetailView = ({ project }) => {
                 setIsSyncing(true);
                 setSyncingStates(prev => ({ ...prev, ['submit']: true }));
                 try {
-                  await submitProjectData(currentProject?.project, appendLog);
+                  await submitProjectData(activeProject, appendLog);
                   appendLog('Submission finished.');
-                  await syncWorkflowData(currentProject?.project, appendLog);
+                  await syncWorkflowData(activeProject, appendLog);
                   appendLog('Workflow data synced.');
                   await refreshProjectData();
+                  await markSynced(activeProject, 'submit');
                 } catch (e) {
                   appendLog('Submission failed.');
                 } finally {
@@ -441,7 +513,7 @@ const ProjectDetailView = ({ project }) => {
                   setSyncingStates(prev => ({ ...prev, ['submit']: false }));
                 }
               }}
-              disabled={syncingStates.submit}
+              disabled={syncingStates.submit || isSyncing}
               style={[styles.card, localStyles.gridBox, { backgroundColor: theme.colors.inputBackground + 'ED' }]}
             >
               {syncingStates.submit ? (
@@ -467,9 +539,6 @@ const ProjectDetailView = ({ project }) => {
 
       {/* Bottom Actions Container */}
       <View style={{ paddingHorizontal: 16, paddingBottom: 10, gap: 10 }}>
-
-        {/* Sync logs pill button, centered, independent of width */}
-
 
         {/* Group list & Switch Project Row */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -595,9 +664,8 @@ const localStyles = StyleSheet.create({
   },
 
   logoImage: {
-    width: '20',
+    width: 20,
     height: 20,
-    resizeMode: 'cover',
     borderRadius: 10,
   },
 });
