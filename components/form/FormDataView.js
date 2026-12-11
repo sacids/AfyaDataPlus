@@ -79,7 +79,6 @@ const FormDataView = ({ formData }) => {
         return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     };
 
-
     async function getFormDataBreadcrumbs(formDataItem) {
         if (!formDataItem || typeof formDataItem !== 'object') {
             return [];
@@ -141,8 +140,6 @@ const FormDataView = ({ formData }) => {
         return orderedBreadcrumbs;
     }
 
-
-
     useEffect(() => {
         let cancelled = false;
         async function load() {
@@ -161,7 +158,7 @@ const FormDataView = ({ formData }) => {
                     const existingData = JSON.parse(formData.form_data);
 
                     // 2. Initialize the store so helper functions (isRelevant, etc) work
-                    initForm(parsedSchema, existingData, formData.uuid, formData.parent_uuid);
+                    initForm(parsedSchema, existingData, formData.original_uuid, formData.parent_uuid);
                     await getFormDataBreadcrumbs(formData)
 
 
@@ -173,10 +170,10 @@ const FormDataView = ({ formData }) => {
                         const workflowData = await select(
                             'tb_form_data_workflow',
                             'form_data_uuid = ?',
-                            [formData.uuid]
+                            [formData.original_uuid]
                         );
 
-                        //console.log('Fetched workflow runtime data for form_data_uuid:', formData.uuid, 'Result:', workflowData);
+                        //console.log('Fetched workflow runtime data for form_data_uuid:', formData.original_uuid, 'Result:', workflowData);
 
                         if (workflowData?.length > 0) {
 
@@ -534,7 +531,7 @@ const FormDataView = ({ formData }) => {
                                                 pathname: `/Form/New`,
                                                 params: {
                                                     fdefn_id: `${form.id}`,
-                                                    parent_uuid: formData.uuid,
+                                                    parent_uuid: formData.original_uuid,
                                                 }
                                             });
                                         }}
@@ -571,7 +568,7 @@ const FormDataView = ({ formData }) => {
                                                 pathname: `/Form/New`,
                                                 params: {
                                                     fdefn_id: `${form.id}`,
-                                                    parent_uuid: formData.uuid,
+                                                    parent_uuid: formData.original_uuid,
                                                 }
                                             });
                                         }}
@@ -604,7 +601,7 @@ const FormDataView = ({ formData }) => {
                                                 pathname: `/Form/New`,
                                                 params: {
                                                     fdefn_id: `${fdefn_id[0].id}`,
-                                                    parent_uuid: formData.uuid,
+                                                    parent_uuid: formData.original_uuid,
                                                     workflow_action: JSON.stringify(action),
                                                 }
                                             });
@@ -634,7 +631,7 @@ const FormDataView = ({ formData }) => {
                                         router.push({
                                             pathname: '/Workflow/Logs',
                                             params: {
-                                                form_data_uuid: formData.uuid
+                                                form_data_uuid: formData.original_uuid
                                             }
                                         });
                                     }}

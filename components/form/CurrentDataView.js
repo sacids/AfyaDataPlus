@@ -305,6 +305,7 @@ const CurrentDataView = ({ formData }) => {
     };
 
     const page_holder = [];
+    
     const page_meta = (
         <View
             style={[

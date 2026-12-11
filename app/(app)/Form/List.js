@@ -20,7 +20,7 @@ const ListEmptyForms = () => {
     const theme = useTheme();
     const styles = getStyles(theme);
 
-    const fetchData = async () => {
+    const fetchData1 = async () => {
         try {
             let childCodes = []
             if (currentData) {
@@ -44,27 +44,94 @@ const ListEmptyForms = () => {
         }
     };
 
+    const parseCodes = (childrenString) =>
+        childrenString
+            ? childrenString
+                .split(',')
+                .map((code) => Number(code.trim()))
+                .filter((code) => !Number.isNaN(code) && code > 0)
+            : [];
+
+    const fetchData = async () => {
+        try {
+            if (!currentProject?.project) {
+                setData([]);
+                setFilteredData([]);
+                return;
+            }
+
+            const projectForms = await getFormDefns(currentProject.project);
+            let directChildCodes = [];
+
+            if (currentData) {
+                const currentDataForm = await select('form_defn', 'form_id = ?', [currentData.form]);
+                directChildCodes = parseCodes(currentDataForm[0]?.children);
+            }
+
+            const directChildSet = new Set(directChildCodes);
+
+            const taggedForms = projectForms.map((item) => ({
+                ...item,
+                isRoot: item.form_role === 'ROOT' && item.is_root ? 1 : 0,
+                isChildOfCurrentData: directChildSet.has(Number(item.code)) ? 1 : 0,
+            }));
+
+            const visibleForms = currentData
+                ? taggedForms.filter((item) => item.isChildOfCurrentData === 1)
+                : taggedForms;
+
+            setData(visibleForms);
+            setFilteredData(visibleForms);
+        } catch (error) {
+            console.error('Error fetching data:', error);
+            Alert.alert(
+                t('errors:errorTitle'),
+                t('errors:failedLoad')
+            );
+        }
+    };
+
+    useEffect(() => {
+        fetchData();
+    }, [currentProject?.project, currentData]);
+
     const renderItem = ({ item }) => {
+        const canOpenForm = Boolean(currentData) || item.isRoot === 1;
+
         return (
             <TouchableOpacity
                 key={item.id}
-                style={[styles.card, { paddingVertical: 15 }]}
+                disabled={!canOpenForm}
+                style={[
+                    styles.card,
+                    { paddingVertical: 15 },
+                    !canOpenForm && { opacity: 0.6 },
+                ]}
                 onPress={() => {
-                    if (item.is_root) {
-                        router.push(`/Form/New?fdefn_id=${item.id}`)
+                    if (canOpenForm) {
+                        //router.push(`/Form/New?fdefn_id=${item.id}`);
+
+                        router.push({
+                            pathname: `/Form/New`,
+                            params: {
+                                fdefn_id: `${item.id}`,
+                                parent_uuid: currentData.original_uuid,
+                            }
+                        });
                     }
                 }}
             >
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-
-                    <View style={[
-                        styles.avatar,
-                        { backgroundColor: theme.colors.primary },
-                        { width: 44, height: 44, borderRadius: 22 }
-                    ]}>
+                    <View
+                        style={[
+                            styles.avatar,
+                            { backgroundColor: theme.colors.primary },
+                            { width: 44, height: 44, borderRadius: 22 },
+                        ]}
+                    >
                         <FormIcons
                             iconName={item.icon}
-                            color={theme.colors.primary}
+                            color={theme.colors.text}
                         />
                     </View>
 
@@ -74,7 +141,8 @@ const ListEmptyForms = () => {
                             <Text
                                 numberOfLines={2}
                                 ellipsizeMode="tail"
-                                style={[styles.tiny, { fontSize: 12 }]}>
+                                style={[styles.tiny, { fontSize: 12 }]}
+                            >
                                 {item.description}
                             </Text>
                         )}
@@ -83,15 +151,15 @@ const ListEmptyForms = () => {
                         </Text>
                     </View>
 
-
-                    <MaterialIcons
-                        name="keyboard-arrow-right"
-                        size={24}
-                        color={theme.colors.text}
-                    />
+                    {canOpenForm && (
+                        <MaterialIcons
+                            name="keyboard-arrow-right"
+                            size={24}
+                            color={theme.colors.text}
+                        />
+                    )}
                 </View>
-            </TouchableOpacity >
-
+            </TouchableOpacity>
         );
     };
 

@@ -40,6 +40,13 @@ const useAuthStore = create(
                 return state.instances[url]?.token || null;
             },
 
+            clearInstanceToken: (url) => set((state) => {
+                if (!state.instances[url]) return state;
+                const next = { ...state.instances };
+                delete next[url];
+                return { instances: next };
+            }),
+
             localAuthenticate: async (phoneNumber, password) => {
                 try {
                     const savedUsername = await SecureStore.getItemAsync('saved_username');

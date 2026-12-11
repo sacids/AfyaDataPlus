@@ -80,7 +80,7 @@ export default function FormDataList() {
   }, [user?.globalUsername, currentProject?.project, currentData?.original_uuid, t]);
 
   const initialize = useCallback(async () => {
-    setRefreshing(true); 
+    setRefreshing(true);
     try {
       await fetchData();
     } catch (error) {
@@ -607,6 +607,7 @@ export default function FormDataList() {
           { backgroundColor: theme.colors.primary },
         ]}
         onPress={() => router.push(`/Form/List?id=${1}`)}
+
       >
         <MaterialIcons name="add-box" size={24} color="lightgray" />
       </TouchableOpacity>
