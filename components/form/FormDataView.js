@@ -1,3 +1,5 @@
+
+
 import { Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,8 +14,6 @@ import { select } from '../../utils/database';
 import { hasSeen, updateSeenBy } from '../../utils/services';
 import { AppHeader } from '../layout/AppHeader';
 
-
-
 import { useAuthStore } from '../../store/authStore';
 import CurrentDataView from './CurrentDataView';
 
@@ -24,13 +24,11 @@ const FormDataView = ({ formData }) => {
     const schema = useFormStore(state => state.schema);
     const { user } = useAuthStore.getState();
 
-
     const currentProject = useProjectStore(state => state.currentProject);
     const currentData = useProjectStore(state => state.currentData);
     const setCurrentData = useProjectStore(state => state.setCurrentData);
     const userData = useProjectStore(state => state.userData);
     const currentFormChildren = useProjectStore(state => state.currentFormChildren);
-
 
     const isRelevant = useFormStore(state => state.isRelevant);
     const { t, i18n } = useTranslation();
@@ -53,7 +51,6 @@ const FormDataView = ({ formData }) => {
 
     const theme = useTheme();
     const styles = getStyles(theme);
-
 
     const handleOutsidePress = () => {
         if (menuVisible) {
@@ -105,15 +102,12 @@ const FormDataView = ({ formData }) => {
                 if (!parentData || parentData.length === 0) break;
                 const parent = parentData[0];
 
-                // ✅ select icon column too (local column is `icon`)
                 const formDefn = await select(
                     'form_defn',
                     'form_id = ?',
                     [parent.form],
                     'title, short_title, form_id, icon',
                 );
-
-                //console.log('formdataview formdefn', JSON.stringify(formDefn, null, 5))
 
                 breadcrumbs.push({
                     data_title: parent?.title || '',
@@ -143,76 +137,52 @@ const FormDataView = ({ formData }) => {
     useEffect(() => {
         let cancelled = false;
         async function load() {
-
             try {
-                // 1. Fetch the Schema for this specific form
                 const schemaData = await select('form_defn', 'form_id = ?', [formData.form]);
 
                 if (schemaData && schemaData.length > 0) {
-                    // Ensure we parse the stringified JSON from the DB
-
                     const parsedSchema = {
                         ...schemaData[0],
                         form_defn: JSON.parse(schemaData[0].form_defn)
                     };
                     const existingData = JSON.parse(formData.form_data);
 
-                    // 2. Initialize the store so helper functions (isRelevant, etc) work
                     initForm(parsedSchema, existingData, formData.original_uuid, formData.parent_uuid);
-                    await getFormDataBreadcrumbs(formData)
-
+                    await getFormDataBreadcrumbs(formData);
 
                     const workflowEnabled = parsedSchema?.form_defn?.workflow?.enabled;
-                    //console.log('work flow enabled', workflowEnabled, JSON.stringify(parsedSchema?.form_defn?.workflow, null, 4))
 
                     if (workflowEnabled) {
-
                         const workflowData = await select(
                             'tb_form_data_workflow',
                             'form_data_uuid = ?',
                             [formData.original_uuid]
                         );
 
-                        //console.log('Fetched workflow runtime data for form_data_uuid:', formData.original_uuid, 'Result:', workflowData);
-
                         if (workflowData?.length > 0) {
-
                             if (cancelled) return;
                             setWorkflowRuntime(workflowData[0]);
 
                             const currentState = workflowData[0].workflow_state;
-                            //console.log('Current workflow state:', currentState);
                             const transitions = parsedSchema.form_defn.workflow.transitions || [];
-                            //console.log('All workflow transitions from schema:', JSON.stringify(transitions, null, 4))
                             const userGroups = userData?.groups || [];
-                            //console.log('User groups:', userData, userGroups);
                             const allowedActions = transitions.filter(
                                 transition => {
-                                    // //console.log('checking transition action', transition.action, 'from', transition.from, ' current state', currentState, 'transition groups', transition.groups)
-                                    // State match
                                     if (!transition.from.includes(currentState)) {
                                         return false;
                                     }
-                                    //Group match
                                     if (transition.groups && transition.groups.length > 0) {
                                         const hasGroup = transition.groups.some(g => userGroups.includes(g));
                                         if (!hasGroup) { return false; }
                                     }
-
                                     return true;
                                 }
                             );
 
-                            //console.log('allowed actions', allowedActions)
-
-                            setAvailableWorkflowActions(
-                                allowedActions
-                            );
+                            setAvailableWorkflowActions(allowedActions);
                         }
-
                     }
 
-                    //console.log('currentFormChildren', currentFormChildren)
                     if (currentFormChildren && currentFormChildren.trim().length > 0) {
                         const childCodes = currentFormChildren.split(',').filter(code => code.trim() !== '');
 
@@ -224,28 +194,19 @@ const FormDataView = ({ formData }) => {
                         );
 
                         setFormChildrenData(formChildren || []);
-
                     } else {
                         setFormChildrenData([]);
                     }
-
-
-
                 } else {
                     console.error("No schema found for ID:", formData.form);
                 }
-
-
             } catch (error) {
                 console.error("Error loading FormDataView:", error);
             } finally {
-                // 3. CRITICAL: This was missing. Without this, 'ready' stays false.
-
                 if (!cancelled) {
                     markAsSeen();
                     setReady(true);
                 }
-
             }
         }
 
@@ -255,30 +216,25 @@ const FormDataView = ({ formData }) => {
 
                 if (!wasSeen) {
                     await updateSeenBy(formData.id, user.globalUsername);
-                    //console.log('Record marked as seen');
                 }
             }
         };
 
-
         if (formData) {
             load();
-
         }
 
         return () => {
             cancelled = true;
         };
-    }, [formData]); // Re-run if a different record is selected
+    }, [formData]);
 
-    //if (!ready) return <ActivityIndicator style={{ flex: 1 }} />;
     if (!ready || !schema?.form_defn) return <ActivityIndicator style={{ flex: 1 }} />;
 
     return (
         <>
             <AppHeader
                 title={currentProject.title}
-
                 backLink={
                     () => {
                         setCurrentData(null);
@@ -288,7 +244,6 @@ const FormDataView = ({ formData }) => {
                 subTitle={currentData?.title}
                 rightActions={showMenu}
             />
-
 
             {menuVisible && (
                 <TouchableWithoutFeedback onPress={handleOutsidePress}>
@@ -326,12 +281,10 @@ const FormDataView = ({ formData }) => {
                 </TouchableWithoutFeedback>
             )}
 
-
             <ScrollView
                 contentContainerStyle={{ flexGrow: 1, paddingBottom: 60 }}
                 showsVerticalScrollIndicator={false}
             >
-
                 {breadCrumb && breadCrumb.length > 0 && (
                     <View
                         style={[
@@ -345,12 +298,14 @@ const FormDataView = ({ formData }) => {
                                 activeOpacity={0.7}
                                 onPress={() => {
                                     setCurrentData(crumb.data);
-                                    router.push('/Main/');
+                                    router.push({
+                                        pathname: '/Main/',
+                                        params: { fdata_id: String(crumb.data.id) },
+                                    });
                                 }}
                                 style={[
                                     styles.card,
                                     {
-                                        // light primary shade
                                         backgroundColor: hexToRgba(theme.colors.primary, 0.12),
                                         borderColor: hexToRgba(theme.colors.primary, 0.35),
                                         borderWidth: 1,
@@ -399,9 +354,7 @@ const FormDataView = ({ formData }) => {
                 <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
                     <CurrentDataView formData={formData} />
                 </View>
-
             </ScrollView>
-
 
             <TouchableOpacity
                 style={[
@@ -415,9 +368,9 @@ const FormDataView = ({ formData }) => {
                         alignSelf: 'flex-end',
                         gap: 10,
                         borderRadius: 30,
-                        paddingVertical: 10,   // Specific padding
+                        paddingVertical: 10,
                         paddingHorizontal: 30,
-                        margin: 16,            // Consistent margin
+                        margin: 16,
                     }
                 ]}
                 onPress={() => setWorkflowModalVisible(true)}
@@ -427,8 +380,6 @@ const FormDataView = ({ formData }) => {
                     {t('common:options')}
                 </Text>
             </TouchableOpacity>
-
-
 
             <Modal
                 visible={workflowModalVisible}
@@ -448,7 +399,6 @@ const FormDataView = ({ formData }) => {
                         setWorkflowModalVisible(false)
                     }
                 >
-
                     <Pressable
                         style={{
                             backgroundColor: theme.colors.background,
@@ -461,9 +411,7 @@ const FormDataView = ({ formData }) => {
                             maxHeight: '70%',
                         }}
                     >
-
                         {/* HEADER */}
-
                         <View
                             style={{
                                 flexDirection: 'row',
@@ -472,17 +420,15 @@ const FormDataView = ({ formData }) => {
                                 marginBottom: 20,
                             }}
                         >
-                            <Text style={[styles.label, { fontSize: 18, textTransform: 'uppercase' }]} > {t('common:options')} </Text>
+                            <Text style={[styles.label, { fontSize: 18, textTransform: 'uppercase' }]}> {t('common:options')} </Text>
 
-                            <TouchableOpacity onPress={() => setWorkflowModalVisible(false)} >
+                            <TouchableOpacity onPress={() => setWorkflowModalVisible(false)}>
                                 <Ionicons name="close" size={24} color={theme.colors.text} />
                             </TouchableOpacity>
                         </View>
 
                         {/* CURRENT STATE */}
-
                         {workflowRuntime && (
-
                             <View
                                 style={{
                                     marginBottom: 20,
@@ -491,16 +437,14 @@ const FormDataView = ({ formData }) => {
                                     backgroundColor: theme.colors.inputBackground,
                                 }}
                             >
-
-                                <Text style={[styles.tiny, { marginBottom: 4, textTransform: 'uppercase' }]} >{t('common:currentState')} </Text>
+                                <Text style={[styles.tiny, { marginBottom: 4, textTransform: 'uppercase' }]}>{t('common:currentState')} </Text>
                                 <View style={{
                                     flexDirection: 'row',
                                     alignItems: 'center',
                                     gap: 8,
-                                }}
-                                >
+                                }}>
                                     <MaterialCommunityIcons name="source-branch" size={18} color={theme.colors.primary} />
-                                    <Text style={styles.label} > {workflowRuntime.workflow_state} </Text>
+                                    <Text style={styles.label}> {workflowRuntime.workflow_state} </Text>
                                 </View>
                             </View>
                         )}
@@ -543,7 +487,6 @@ const FormDataView = ({ formData }) => {
                                         <Ionicons name="chevron-forward" size={18} color={theme.colors.hint} />
                                     </TouchableOpacity>
                                 ))}
-
 
                             {/* AVAILABLE ACTIONS: Header checks if workflow actions OR CHANGE forms exist */}
                             {(availableWorkflowActions.length > 0 || formChildrenData.some(form => form.form_role === 'CHANGE')) && (
@@ -594,7 +537,6 @@ const FormDataView = ({ formData }) => {
                                     onPress={async () => {
                                         setWorkflowModalVisible(false);
 
-                                        // Transition form
                                         if (action.transition_form_id) {
                                             const fdefn_id = await select('form_defn', 'form_id = ?', [action.transition_form_id], 'id');
                                             router.push({
@@ -615,7 +557,6 @@ const FormDataView = ({ formData }) => {
                                     <Ionicons name="chevron-forward" size={18} color={theme.colors.hint} />
                                 </TouchableOpacity>
                             ))}
-
 
                             {/* WORKFLOW LOGS */}
                             {workflowLogs.length > 0 && (
@@ -649,33 +590,28 @@ const FormDataView = ({ formData }) => {
                             ]}
                             onPress={() => {
                                 setWorkflowModalVisible(false);
-                                router.push('/Main/');
-                                requestAnimationFrame(() => setCurrentData(null));
+                                setCurrentData(null);
+                                router.replace('/Main/');
                             }}
                         >
-
                             <Ionicons
                                 name="home-outline"
                                 size={22}
                                 color={theme.colors.text}
                             />
 
-                            <Text
-                                style={styles.label}
-                            >
+                            <Text style={styles.label}>
                                 {t('common:backToProjectHome')}
                             </Text>
                         </TouchableOpacity>
                     </Pressable>
                 </Pressable>
             </Modal>
-
         </>
     );
 };
 
 export default FormDataView;
-
 
 const lstyles = StyleSheet.create({
     overlay: {
@@ -695,7 +631,6 @@ const lstyles = StyleSheet.create({
         elevation: 5,
         zIndex: 101,
     },
-
     actionItem: {
         flexDirection: 'row',
         alignItems: 'center',

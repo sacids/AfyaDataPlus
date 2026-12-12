@@ -1,3 +1,5 @@
+
+
 import { Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -67,9 +69,9 @@ export default function FormDataList() {
     const seq = ++fetchSeqRef.current;
     try {
       const results = currentData?.original_uuid
-        ? await getFormData(user?.globalUsername, currentProject.project, currentData.original_uuid, false)
-        : await getFormData(user?.globalUsername, currentProject.project, null, false);
-      if (seq !== fetchSeqRef.current) return;   // a newer fetch started; drop this one
+        ? await getFormData(user?.globalUsername, currentProject?.project, currentData?.original_uuid, false)
+        : await getFormData(user?.globalUsername, currentProject?.project, null, false);
+      if (seq !== fetchSeqRef.current) return;
       setData(results);
       setSelectedIds((prev) => prev.filter((id) => results.some((r) => r.id === id)));
     } catch (error) {
@@ -256,15 +258,11 @@ export default function FormDataList() {
         },
       ]);
     },
-    [applySoftFlagToUuids, fetchData, data, t] // submitItems referenced below via hoisting-safe pattern
+    [applySoftFlagToUuids, fetchData, data, t]
   );
 
   // ---------- Bulk actions ----------
 
-  /**
-   * Unified bulk action handler: confirms ONCE, then applies to all selected.
-   * Supports: 'delete' | 'archive' | 'submit'
-   */
   const handleBulkAction = useCallback(
     async (action) => {
       if (!selectedIds.length) return;
@@ -334,7 +332,6 @@ export default function FormDataList() {
       clearSelections,
       data,
       t,
-      // submitItems referenced via stable ref below
     ]
   );
 
@@ -395,11 +392,14 @@ export default function FormDataList() {
 
   const actOnData = useCallback(
     (item) => {
-      if (item.status.toLowerCase() === 'draft') {
+      if (item.status?.toLowerCase() === 'draft') {
         router.push('/Form/New?fdata_id=' + item.id);
       } else {
         setCurrentData(item);
-        router.push(`/Main/`);
+        router.push({
+          pathname: '/Main/',
+          params: { fdata_id: String(item.id) },
+        });
       }
     },
     [router, setCurrentData]
@@ -408,7 +408,6 @@ export default function FormDataList() {
   const handleSwipeChange = useCallback((id, isSwiped) => {
     setSwipedItemId((prev) => {
       if (isSwiped) {
-        // Close previously opened row
         const prevReset = prev !== null ? resetSwipeRef.current.get(prev) : null;
         if (prevReset && prev !== id) prevReset();
         return id;
@@ -607,7 +606,6 @@ export default function FormDataList() {
           { backgroundColor: theme.colors.primary },
         ]}
         onPress={() => router.push(`/Form/List?id=${1}`)}
-
       >
         <MaterialIcons name="add-box" size={24} color="lightgray" />
       </TouchableOpacity>

@@ -115,7 +115,7 @@ const ListEmptyForms = () => {
                             pathname: `/Form/New`,
                             params: {
                                 fdefn_id: `${item.id}`,
-                                parent_uuid: currentData.original_uuid,
+                                parent_uuid: currentData?.original_uuid,
                             }
                         });
                     }

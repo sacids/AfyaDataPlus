@@ -71,7 +71,7 @@ export default function MessagesScreen() {
   const loadLocalMessages = async () => {
     //console.log('loading local messages')
     const data = await select('messages', 'formDataUUID = ?', [currentData?.original_uuid]);
-    //console.log('message data', currentData.original_uuid, data)
+    //console.log('message data', currentData?.original_uuid, data)
     setMessages(data);
   };
 
@@ -83,7 +83,7 @@ export default function MessagesScreen() {
     setInput('');
 
     const localId = `local_${Date.now()}`;
-    const fUUID = currentData.original_uuid || currentData.uuid;
+    const fUUID = currentData?.original_uuid || currentData.uuid;
 
     const newMessage = {
       local_id: localId,
@@ -118,12 +118,12 @@ export default function MessagesScreen() {
       }
 
       if (!conversationId) {
-        console.log('No conversation ID, initializing chat for form data:', currentData.original_uuid);
+        console.log('No conversation ID, initializing chat for form data:', currentData?.original_uuid);
         let convId = await initChat(currentData);
         setConversationId(convId);
       }
 
-      syncMessages(conversationId, currentData.original_uuid).then(() => {
+      syncMessages(conversationId, currentData?.original_uuid).then(() => {
         loadLocalMessages();
       });
 
@@ -144,7 +144,7 @@ export default function MessagesScreen() {
     setInput('');
 
     const localId = `local_${Date.now()}`;
-    const fUUID = currentData.original_uuid || currentData.uuid;
+    const fUUID = currentData?.original_uuid || currentData.uuid;
 
     const newMessage = {
       local_id: localId,
@@ -172,9 +172,9 @@ export default function MessagesScreen() {
       if (currentData.status === 'finalized') {
         setIsSubmitting(true);
         //console.log('Form is finalized, submitting form data before syncing messages');
-        //console.log('submitting form data', currentData.original_uuid, JSON.stringify(currentData));
+        //console.log('submitting form data', currentData?.original_uuid, JSON.stringify(currentData));
 
-        const finalizedData = await select('form_data', 'original_uuid = ?', [currentData.original_uuid]);
+        const finalizedData = await select('form_data', 'original_uuid = ?', [currentData?.original_uuid]);
         const submission = await submitSingleForm(finalizedData?.[0]);
         if (submission.success) {
           const updatedData = { ...currentData, status: 'sent', status_date: new Date().toISOString() };
@@ -186,14 +186,14 @@ export default function MessagesScreen() {
       let convId = conversationId;
       //console.log('Current conversation ID before init:', convId);
       if (!convId) {
-        //console.log('No conversation ID, initializing chat for form data:', currentData.original_uuid);
+        //console.log('No conversation ID, initializing chat for form data:', currentData?.original_uuid);
         convId = await initChat(currentData);
         setConversationId(convId);
       }
 
       // Only sync if we have a valid conversation ID
       if (convId && typeof convId === 'string') {
-        await syncMessages(convId, currentData.original_uuid);
+        await syncMessages(convId, currentData?.original_uuid);
         await loadLocalMessages();
       } else {
         console.error('Invalid conversation ID:', convId);
@@ -294,12 +294,12 @@ export default function MessagesScreen() {
             if (convId && mounted) {
               setConversationId(convId);
               // Sync messages with the new conversation ID
-              await syncMessages(convId, currentData.original_uuid);
+              await syncMessages(convId, currentData?.original_uuid);
               await loadLocalMessages();
             }
           } else if (conversationId && typeof conversationId === 'string') {
             // Sync messages with existing conversation ID
-            await syncMessages(conversationId, currentData.original_uuid);
+            await syncMessages(conversationId, currentData?.original_uuid);
             await loadLocalMessages();
           }
         }
