@@ -144,7 +144,7 @@ export const initializeDatabase = async () => {
 //     UPDATE form_data 
 //     SET deleted = 1 
 //     WHERE parent_id = OLD.uuid AND deleted = 0;
-    
+
 //     -- Recursively handle grandchildren through subsequent trigger fires
 // END;
 // `;
@@ -679,7 +679,7 @@ export const getFormData = async (user_id, project_id, currentData_uuid = false,
     try {
 
         const q = await select('form_data', "uuid = ?", ['4b8ede28-c193-4739-9619-9e2f397f7ff6'])
-        console.log('results', q)
+        //console.log('results', q)
 
         let query = '';
         let params = [];
@@ -745,10 +745,10 @@ export const getFormData = async (user_id, project_id, currentData_uuid = false,
             params = [0, project_id];
         }
 
-        console.log('query', query, 'params', params)
+        //console.log('query', query, 'params', params)
 
         const result = await db.getAllAsync(query, params);
-        console.log('getFormData result count:', result.length, 'Sample record:', result[0]);
+        //console.log('getFormData result count:', result.length, 'Sample record:', result[0]);
         return result;
 
     } catch (error) {

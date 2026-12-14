@@ -215,7 +215,7 @@ const CurrentDataView = ({ formData }) => {
                     };
 
                     const existingData = safeJsonParse(formData.form_data, {}, 'form_data');
-                    console.log('existing data', JSON.stringify(formData, null, 4))
+                    //console.log('existing data', JSON.stringify(formData, null, 4))
                     initForm(parsedSchema, existingData, formData.uuid, formData.parent_id);
                 } else {
                     console.error('No schema found for ID:', formData.form);
