@@ -1,11 +1,11 @@
 import { Alert } from "react-native";
 import api from "../api/axiosInstance";
 
-import { db, getLastSyncTime, insert, insert_into_messages, remove, select, update, updateLastSyncTime } from "./database";
-import Papa from 'papaparse'; // or your CSV parser of choice
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImageManipulator from 'expo-image-manipulator';
 import { t } from "i18next";
+import Papa from 'papaparse'; // or your CSV parser of choice
+import { db, getLastSyncTime, insert, insert_into_messages, remove, select, update, updateLastSyncTime } from "./database";
 
 
 // Helper function to manage status updates
@@ -626,7 +626,7 @@ export const processFormDataBatch = async (records, project_id) => {
                 title: record.title || '',
                 uuid: record.uuid,
                 original_uuid: record.original_uuid || record.uuid,
-                parent_uuid: record.parent_uuid || null,
+                parent_id: record.parent_id || null,
                 gps: record.gps || null,
                 deleted: record.deleted || 0,
                 archived: record.archived || 0,

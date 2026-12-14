@@ -85,18 +85,18 @@ const FormDataView = ({ formData }) => {
         let currentItem = formDataItem;
         let visited = new Set();
 
-        while (currentItem && currentItem.parent_uuid) {
-            if (visited.has(currentItem.parent_uuid)) {
+        while (currentItem && currentItem.parent_id) {
+            if (visited.has(currentItem.parent_id)) {
                 console.log('Circular reference detected, breaking loop');
                 break;
             }
-            visited.add(currentItem.parent_uuid);
+            visited.add(currentItem.parent_id);
 
             try {
                 const parentData = await select(
                     'form_data',
                     'uuid = ? OR original_uuid = ?',
-                    [currentItem.parent_uuid, currentItem.parent_uuid],
+                    [currentItem.parent_id, currentItem.parent_id],
                 );
 
                 if (!parentData || parentData.length === 0) break;
@@ -147,7 +147,7 @@ const FormDataView = ({ formData }) => {
                     };
                     const existingData = JSON.parse(formData.form_data);
 
-                    initForm(parsedSchema, existingData, formData.original_uuid, formData.parent_uuid);
+                    initForm(parsedSchema, existingData, formData.original_uuid, formData.parent_id);
                     await getFormDataBreadcrumbs(formData);
 
                     const workflowEnabled = parsedSchema?.form_defn?.workflow?.enabled;
@@ -475,7 +475,7 @@ const FormDataView = ({ formData }) => {
                                                 pathname: `/Form/New`,
                                                 params: {
                                                     fdefn_id: `${form.id}`,
-                                                    parent_uuid: formData.original_uuid,
+                                                    parent_id: formData.original_uuid,
                                                 }
                                             });
                                         }}
@@ -511,7 +511,7 @@ const FormDataView = ({ formData }) => {
                                                 pathname: `/Form/New`,
                                                 params: {
                                                     fdefn_id: `${form.id}`,
-                                                    parent_uuid: formData.original_uuid,
+                                                    parent_id: formData.original_uuid,
                                                 }
                                             });
                                         }}
@@ -543,7 +543,7 @@ const FormDataView = ({ formData }) => {
                                                 pathname: `/Form/New`,
                                                 params: {
                                                     fdefn_id: `${fdefn_id[0].id}`,
-                                                    parent_uuid: formData.original_uuid,
+                                                    parent_id: formData.original_uuid,
                                                     workflow_action: JSON.stringify(action),
                                                 }
                                             });

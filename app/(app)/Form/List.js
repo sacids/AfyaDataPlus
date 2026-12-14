@@ -20,29 +20,6 @@ const ListEmptyForms = () => {
     const theme = useTheme();
     const styles = getStyles(theme);
 
-    const fetchData1 = async () => {
-        try {
-            let childCodes = []
-            if (currentData) {
-                console.log('no current data')
-                const currentDataForm = await select('form_defn', 'form_id = ?', [currentData.form]);
-
-                const childrenString = currentDataForm[0]?.children;
-                childCodes = childrenString ? childrenString.split(',').map(code => Number(code.trim())) : [];
-            }
-
-            const results = await getFormDefns(currentProject?.project, childCodes);
-            console.log('child codes', childCodes)
-            setData(results);
-            setFilteredData(results);
-        } catch (error) {
-            console.error('Error fetching data:', error);
-            Alert.alert(
-                t('errors:errorTitle'),
-                t('errors:failedLoad')
-            );
-        }
-    };
 
     const parseCodes = (childrenString) =>
         childrenString
@@ -115,7 +92,7 @@ const ListEmptyForms = () => {
                             pathname: `/Form/New`,
                             params: {
                                 fdefn_id: `${item.id}`,
-                                parent_uuid: currentData?.original_uuid,
+                                parent_id: currentData?.original_uuid,
                             }
                         });
                     }

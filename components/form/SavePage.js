@@ -153,7 +153,7 @@ const SavePage = () => {
                 form_role: schema.form_role,
                 project: schema.project,
                 uuid: formUUID,
-                parent_uuid: parentUUID,
+                parent_id: parentUUID,
                 original_uuid: formUUID,
                 title: title || t('savePage:untitledRecord'),
                 created_by: user?.globalUsername,

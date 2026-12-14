@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { hasChildren, select } from '../utils/database';
+import { select } from '../utils/database';
 import { useAuthStore } from './authStore';
 
 const useProjectStore = create(
@@ -72,12 +72,12 @@ const useProjectStore = create(
                         original_uuid: data.original_uuid,
                         form: data.form,
                         title: data.title,
-                        parent_uuid: data.parent_uuid,
+                        parent_id: data.parent_id,
                         status: data.status,
                         // Exclude form_data field (the actual JSON data)
                     };
 
-                    const childrenCount = await select('form_data', 'parent_uuid = ? AND form_role != ?', [data?.uuid, 'workflow']);
+                    const childrenCount = await select('form_data', 'parent_id = ? AND form_role != ?', [data?.uuid, 'workflow']);
                     const hasChildren = childrenCount.length > 0;
 
                     set({ hasChildren });

@@ -20,289 +20,289 @@ export const initializeDatabase = async () => {
 };
 
 
-const MIGRATION_SQL = `CREATE TABLE IF NOT EXISTS migration (
-  table_name TEXT PRIMARY KEY, 
-  version INTEGER DEFAULT 0
-);`;
+// const MIGRATION_SQL = `CREATE TABLE IF NOT EXISTS migration (
+//   table_name TEXT PRIMARY KEY, 
+//   version INTEGER DEFAULT 0
+// );`;
 
-let PROJECT_SQL = `CREATE TABLE IF NOT EXISTS projects (
-    id INTEGER PRIMARY KEY NOT NULL, 
-    project TEXT NOT NULL UNIQUE,
-    created_by TEXT,
-    tags TEXT,
-    icon TEXT,
-    instance_url TEXT,
-    instance_name TEXT,
-    country TEXT,
-    title TEXT NOT NULL,
-    code TEXT NOT NULL,
-    description TEXT NULL,
-    project_image TEXT NULL,
-    project_image_local TEXT NULL,
-    project_color TEXT NULL,
-    sort_order INTEGER DEFAULT 0,
-    active INTEGER DEFAULT 0
-  );`;
+// let PROJECT_SQL = `CREATE TABLE IF NOT EXISTS projects (
+//     id INTEGER PRIMARY KEY NOT NULL, 
+//     project TEXT NOT NULL UNIQUE,
+//     created_by TEXT,
+//     tags TEXT,
+//     icon TEXT,
+//     instance_url TEXT,
+//     instance_name TEXT,
+//     country TEXT,
+//     title TEXT NOT NULL,
+//     code TEXT NOT NULL,
+//     description TEXT NULL,
+//     project_image TEXT NULL,
+//     project_image_local TEXT NULL,
+//     project_color TEXT NULL,
+//     sort_order INTEGER DEFAULT 0,
+//     active INTEGER DEFAULT 0
+//   );`;
 
-let FORM_DEFN_SQL = `CREATE TABLE IF NOT EXISTS form_defn (
-  id INTEGER PRIMARY KEY NOT NULL,
-  project TEXT NOT NULL,
-  form_id TEXT NOT NULL UNIQUE,
-  depends_on INTEGER DEFAULT 0,
-  title TEXT NOT NULL, 
-  version TEXT DEFAULT 0, 
-  short_title TEXT, 
-  code INTEGER,
-  icon TEXT,
-  form_type TEXT, 
-  is_root INTEGER DEFAULT 1,
-  form_role TEXT DEFAULT 'ROOT',
-  form_actions TEXT, 
-  form_category TEXT, 
-  form_defn TEXT, 
-  description TEXT,  
-  short_description TEXT, 
-  compulsory TEXT,
-  children TEXT, 
-  sort_order INTEGER DEFAULT 0,
-  active INTEGER DEFAULT 1
-);`;
+// let FORM_DEFN_SQL = `CREATE TABLE IF NOT EXISTS form_defn (
+//   id INTEGER PRIMARY KEY NOT NULL,
+//   project TEXT NOT NULL,
+//   form_id TEXT NOT NULL UNIQUE,
+//   depends_on INTEGER DEFAULT 0,
+//   title TEXT NOT NULL, 
+//   version TEXT DEFAULT 0, 
+//   short_title TEXT, 
+//   code INTEGER,
+//   icon TEXT,
+//   form_type TEXT, 
+//   is_root INTEGER DEFAULT 1,
+//   form_role TEXT DEFAULT 'ROOT',
+//   form_actions TEXT, 
+//   form_category TEXT, 
+//   form_defn TEXT, 
+//   description TEXT,  
+//   short_description TEXT, 
+//   compulsory TEXT,
+//   children TEXT, 
+//   sort_order INTEGER DEFAULT 0,
+//   active INTEGER DEFAULT 1
+// );`;
 
-let DISEASE_KNOWLEDGE_SQL = `CREATE TABLE IF NOT EXISTS tb_disease_knowledge (
-    id TEXT PRIMARY KEY,
-    knowledge_id TEXT UNIQUE NOT NULL,
-    project_id TEXT,
-    name TEXT,
-    description TEXT,
-    image TEXT,
-    created_at TEXT,
-    updated_at TEXT,
-    created_by TEXT,
-    updated_by TEXT
-);`
+// let DISEASE_KNOWLEDGE_SQL = `CREATE TABLE IF NOT EXISTS tb_disease_knowledge (
+//     id TEXT PRIMARY KEY,
+//     knowledge_id TEXT UNIQUE NOT NULL,
+//     project_id TEXT,
+//     name TEXT,
+//     description TEXT,
+//     image TEXT,
+//     created_at TEXT,
+//     updated_at TEXT,
+//     created_by TEXT,
+//     updated_by TEXT
+// );`
 
-let FORM_DATA_SQL = `CREATE TABLE IF NOT EXISTS form_data (
-  id INTEGER PRIMARY KEY NOT NULL,
-  project TEXT NOT NULL,
-  form TEXT NOT NULL, 
-  title TEXT,
-  uuid TEXT NOT NULL UNIQUE, 
-  original_uuid TEXT,
-  parent_uuid TEXT,
-  gps TEXT,
-  deleted INTEGER DEFAULT 0, 
-  archived INTEGER DEFAULT 0,
-  form_role TEXT default 'ROOT', 
-  form_data TEXT NOT NULL, 
-  created_by TEXT NOT NULL,
-  created_by_name TEXT NOT NULL,  
-  created_on TEXT DEFAULT CURRENT_TIMESTAMP,
-  seen_by TEXT,
-  status TEXT NOT NULL CHECK(status IN ('sent', 'draft', 'finalized')),
-  status_date TEXT,
-  synced INTEGER DEFAULT 0
-);`;
+// let FORM_DATA_SQL = `CREATE TABLE IF NOT EXISTS form_data (
+//   id INTEGER PRIMARY KEY NOT NULL,
+//   project TEXT NOT NULL,
+//   form TEXT NOT NULL, 
+//   title TEXT,
+//   uuid TEXT NOT NULL UNIQUE, 
+//   original_uuid TEXT,
+//   parent_id TEXT,
+//   gps TEXT,
+//   deleted INTEGER DEFAULT 0, 
+//   archived INTEGER DEFAULT 0,
+//   form_role TEXT default 'ROOT', 
+//   form_data TEXT NOT NULL, 
+//   created_by TEXT NOT NULL,
+//   created_by_name TEXT NOT NULL,  
+//   created_on TEXT DEFAULT CURRENT_TIMESTAMP,
+//   seen_by TEXT,
+//   status TEXT NOT NULL CHECK(status IN ('sent', 'draft', 'finalized')),
+//   status_date TEXT,
+//   synced INTEGER DEFAULT 0
+// );`;
 
-const SEEN_BY_INDEX_SQL = `
-CREATE INDEX IF NOT EXISTS idx_form_data_seen_by 
-ON form_data(seen_by) 
-WHERE seen_by IS NOT NULL;
-`;
+// const SEEN_BY_INDEX_SQL = `
+// CREATE INDEX IF NOT EXISTS idx_form_data_seen_by 
+// ON form_data(seen_by) 
+// WHERE seen_by IS NOT NULL;
+// `;
+
+// // let MESSAGES_SQL = `CREATE TABLE IF NOT EXISTS messages (
+// //         id INTEGER PRIMARY KEY AUTOINCREMENT,
+// //         formDataUUID TEXT NOT NULL,
+// //         text TEXT NOT NULL,
+// //         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+// //         sender_id TEXT,
+// //         sender_name TEXT
+// //       );`;
 
 // let MESSAGES_SQL = `CREATE TABLE IF NOT EXISTS messages (
-//         id INTEGER PRIMARY KEY AUTOINCREMENT,
-//         formDataUUID TEXT NOT NULL,
-//         text TEXT NOT NULL,
-//         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-//         sender_id TEXT,
-//         sender_name TEXT
-//       );`;
+//     id INTEGER PRIMARY KEY AUTOINCREMENT,
+//     remote_id TEXT UNIQUE, -- The UUID from Django
+//     local_id TEXT UNIQUE,
+//     formDataUUID TEXT NOT NULL,
+//     conversation_id TEXT, -- The Conversation UUID from Django
+//     text TEXT NOT NULL,
+//     sender_id TEXT,
+//     sender_name TEXT,
+//     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+//     sync_status TEXT DEFAULT 'pending' -- 'pending', 'synced'
+// );`;
 
-let MESSAGES_SQL = `CREATE TABLE IF NOT EXISTS messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    remote_id TEXT UNIQUE, -- The UUID from Django
-    local_id TEXT UNIQUE,
-    formDataUUID TEXT NOT NULL,
-    conversation_id TEXT, -- The Conversation UUID from Django
-    text TEXT NOT NULL,
-    sender_id TEXT,
-    sender_name TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    sync_status TEXT DEFAULT 'pending' -- 'pending', 'synced'
-);`;
+// //MESSAGES_SQL = `DROP TABLE messages`
 
-//MESSAGES_SQL = `DROP TABLE messages`
-
-// SOFT DELETE CASCADE TRIGGER SQL
-const SOFT_DELETE_CASCADE_TRIGGER_SQL = `
-CREATE TRIGGER IF NOT EXISTS soft_delete_form_data_cascade
-AFTER UPDATE OF deleted ON form_data
-FOR EACH ROW
-WHEN NEW.deleted = 1 AND OLD.deleted = 0
-BEGIN
-    -- Mark all children as deleted when parent is soft-deleted
-    UPDATE form_data 
-    SET deleted = 1 
-    WHERE parent_uuid = OLD.uuid AND deleted = 0;
+// // SOFT DELETE CASCADE TRIGGER SQL
+// const SOFT_DELETE_CASCADE_TRIGGER_SQL = `
+// CREATE TRIGGER IF NOT EXISTS soft_delete_form_data_cascade
+// AFTER UPDATE OF deleted ON form_data
+// FOR EACH ROW
+// WHEN NEW.deleted = 1 AND OLD.deleted = 0
+// BEGIN
+//     -- Mark all children as deleted when parent is soft-deleted
+//     UPDATE form_data 
+//     SET deleted = 1 
+//     WHERE parent_id = OLD.uuid AND deleted = 0;
     
-    -- Recursively handle grandchildren through subsequent trigger fires
-END;
-`;
+//     -- Recursively handle grandchildren through subsequent trigger fires
+// END;
+// `;
 
-// Optional: Index for better performance
-const PARENT_UUID_INDEX_SQL = `
-CREATE INDEX IF NOT EXISTS idx_form_data_parent_uuid 
-ON form_data(parent_uuid) 
-WHERE parent_uuid IS NOT NULL;
-`;
+// // Optional: Index for better performance
+// const parent_id_INDEX_SQL = `
+// CREATE INDEX IF NOT EXISTS idx_form_data_parent_id 
+// ON form_data(parent_id) 
+// WHERE parent_id IS NOT NULL;
+// `;
 
-const UUID_INDEX_SQL = `
-CREATE INDEX IF NOT EXISTS idx_form_data_uuid 
-ON form_data(uuid);
-`;
+// const UUID_INDEX_SQL = `
+// CREATE INDEX IF NOT EXISTS idx_form_data_uuid 
+// ON form_data(uuid);
+// `;
 
-const DELETED_INDEX_SQL = `
-CREATE INDEX IF NOT EXISTS idx_form_data_deleted 
-ON form_data(deleted) 
-WHERE deleted = 0;
-`;
-
-
-const FORM_REACTIONS_SQL = `CREATE TABLE IF NOT EXISTS form_reactions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    reaction_id INTEGER UNIQUE,
-    form TEXT,        
-    priority INTEGER,
-    condition TEXT,       
-    actions_json TEXT     
-);`;
+// const DELETED_INDEX_SQL = `
+// CREATE INDEX IF NOT EXISTS idx_form_data_deleted 
+// ON form_data(deleted) 
+// WHERE deleted = 0;
+// `;
 
 
-// Add to database.js
-const LAST_SYNC_SQL = `CREATE TABLE IF NOT EXISTS last_sync (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    project_id TEXT NOT NULL UNIQUE,
-    table_name TEXT NOT NULL,
-    last_sync_timestamp TEXT NOT NULL,
-    last_sync_version TEXT,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-);`;
+// const FORM_REACTIONS_SQL = `CREATE TABLE IF NOT EXISTS form_reactions (
+//     id INTEGER PRIMARY KEY AUTOINCREMENT,
+//     reaction_id INTEGER UNIQUE,
+//     form TEXT,        
+//     priority INTEGER,
+//     condition TEXT,       
+//     actions_json TEXT     
+// );`;
 
 
-let FORM_DATA_WORKFLOW_SQL = `CREATE TABLE IF NOT EXISTS tb_form_data_workflow (
-    id TEXT PRIMARY KEY,
-    form_data_uuid TEXT UNIQUE NOT NULL,
-    project_id TEXT NOT NULL,
-    workflow_definition_code TEXT,
-    workflow_state TEXT NOT NULL,
-    assigned_group TEXT,
-    assigned_to TEXT,
-    last_action TEXT,
-    is_locked INTEGER DEFAULT 0,
-    is_closed INTEGER DEFAULT 0,
-    escalation_level INTEGER DEFAULT 0,
-    reopened_count INTEGER DEFAULT 0,
-    due_at TEXT,
-    metadata TEXT,
-    sync_status INTEGER DEFAULT 0,
-    created_at TEXT,
-    updated_at TEXT
-);`;
-//let FORM_DATA_WORKFLOW_SQL = `DROP TABLE IF EXISTS tb_form_data_workflow;`;
+// // Add to database.js
+// const LAST_SYNC_SQL = `CREATE TABLE IF NOT EXISTS last_sync (
+//     id INTEGER PRIMARY KEY CHECK (id = 1),
+//     project_id TEXT NOT NULL UNIQUE,
+//     table_name TEXT NOT NULL,
+//     last_sync_timestamp TEXT NOT NULL,
+//     last_sync_version TEXT,
+//     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+//     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+// );`;
 
-let WORKFLOW_ACTION_LOGS_SQL = `CREATE TABLE IF NOT EXISTS tb_workflow_action_logs (
 
-    id TEXT PRIMARY KEY,
-    form_data_uuid TEXT NOT NULL,
-    project_id TEXT NOT NULL,
-    workflow_definition_code TEXT,
-    transition_action TEXT,
-    from_state TEXT,
-    to_state TEXT,
-    action_by TEXT,
-    comment TEXT,
-    transition_form_uuid TEXT,
-    metadata TEXT,
-    sync_status INTEGER DEFAULT 0,
-    created_at TEXT
-); `;
-//let WORKFLOW_ACTION_LOGS_SQL = `DROP TABLE IF EXISTS tb_workflow_action_logs; 
+// let FORM_DATA_WORKFLOW_SQL = `CREATE TABLE IF NOT EXISTS tb_form_data_workflow (
+//     id TEXT PRIMARY KEY,
+//     form_data_uuid TEXT UNIQUE NOT NULL,
+//     project_id TEXT NOT NULL,
+//     workflow_definition_code TEXT,
+//     workflow_state TEXT NOT NULL,
+//     assigned_group TEXT,
+//     assigned_to TEXT,
+//     last_action TEXT,
+//     is_locked INTEGER DEFAULT 0,
+//     is_closed INTEGER DEFAULT 0,
+//     escalation_level INTEGER DEFAULT 0,
+//     reopened_count INTEGER DEFAULT 0,
+//     due_at TEXT,
+//     metadata TEXT,
+//     sync_status INTEGER DEFAULT 0,
+//     created_at TEXT,
+//     updated_at TEXT
+// );`;
+// //let FORM_DATA_WORKFLOW_SQL = `DROP TABLE IF EXISTS tb_form_data_workflow;`;
+
+// let WORKFLOW_ACTION_LOGS_SQL = `CREATE TABLE IF NOT EXISTS tb_workflow_action_logs (
+
+//     id TEXT PRIMARY KEY,
+//     form_data_uuid TEXT NOT NULL,
+//     project_id TEXT NOT NULL,
+//     workflow_definition_code TEXT,
+//     transition_action TEXT,
+//     from_state TEXT,
+//     to_state TEXT,
+//     action_by TEXT,
+//     comment TEXT,
+//     transition_form_uuid TEXT,
+//     metadata TEXT,
+//     sync_status INTEGER DEFAULT 0,
+//     created_at TEXT
+// ); `;
+// //let WORKFLOW_ACTION_LOGS_SQL = `DROP TABLE IF EXISTS tb_workflow_action_logs; 
 
 
 
 // Create tables with soft delete cascade
-export const createTables = async () => {
-    try {
-        await db.execAsync(MIGRATION_SQL);
-        await db.execAsync(FORM_DEFN_SQL);
-        await db.execAsync(FORM_DATA_SQL);
-        await db.execAsync(MESSAGES_SQL);
-        await db.execAsync(PROJECT_SQL);
-        await db.execAsync(LAST_SYNC_SQL);
+// export const createTables = async () => {
+//     try {
+//         await db.execAsync(MIGRATION_SQL);
+//         await db.execAsync(FORM_DEFN_SQL);
+//         await db.execAsync(FORM_DATA_SQL);
+//         await db.execAsync(MESSAGES_SQL);
+//         await db.execAsync(PROJECT_SQL);
+//         await db.execAsync(LAST_SYNC_SQL);
 
-        await db.execAsync(FORM_DATA_WORKFLOW_SQL);
-        await db.execAsync(WORKFLOW_ACTION_LOGS_SQL);
-        await db.execAsync(DISEASE_KNOWLEDGE_SQL);
+//         await db.execAsync(FORM_DATA_WORKFLOW_SQL);
+//         await db.execAsync(WORKFLOW_ACTION_LOGS_SQL);
+//         await db.execAsync(DISEASE_KNOWLEDGE_SQL);
 
-        // New First Aid Tables
-        await db.execAsync(FORM_REACTIONS_SQL);
-        // Create soft delete cascade trigger
-        await db.execAsync(SOFT_DELETE_CASCADE_TRIGGER_SQL);
+//         // New First Aid Tables
+//         await db.execAsync(FORM_REACTIONS_SQL);
+//         // Create soft delete cascade trigger
+//         await db.execAsync(SOFT_DELETE_CASCADE_TRIGGER_SQL);
 
-        // Create indexes for better performance
-        await db.execAsync(PARENT_UUID_INDEX_SQL);
-        await db.execAsync(UUID_INDEX_SQL);
-        await db.execAsync(DELETED_INDEX_SQL);
-        await db.execAsync(SEEN_BY_INDEX_SQL);
+//         // Create indexes for better performance
+//         await db.execAsync(PARENT_UUID_INDEX_SQL);
+//         await db.execAsync(UUID_INDEX_SQL);
+//         await db.execAsync(DELETED_INDEX_SQL);
+//         await db.execAsync(SEEN_BY_INDEX_SQL);
 
-        // Enable foreign key support
-        await db.execAsync('PRAGMA foreign_keys = ON;');
+//         // Enable foreign key support
+//         await db.execAsync('PRAGMA foreign_keys = ON;');
 
-        //await initializeDummyData();
-        //await migrateTables();
-    } catch (e) {
-        console.error('Failed to create tables:', e);
-        throw e;
-    }
-};
+//         //await initializeDummyData();
+//         //await migrateTables();
+//     } catch (e) {
+//         console.error('Failed to create tables:', e);
+//         throw e;
+//     }
+// };
 
 
-export const dropTables = async () => {
-    const TABLES_TO_DROP = [
-        'form_defn',
-        'form_data',
-        'projects',
-        'messages',
-        'migration',
-        'form_reactions',
-        'tb_workflow_action_logs',
-        'tb_form_data_workflow',
-        'last_sync',
-        'tb_disease_knowledge'
-    ];
+// export const dropTables = async () => {
+//     const TABLES_TO_DROP = [
+//         'form_defn',
+//         'form_data',
+//         'projects',
+//         'messages',
+//         'migration',
+//         'form_reactions',
+//         'tb_workflow_action_logs',
+//         'tb_form_data_workflow',
+//         'last_sync',
+//         'tb_disease_knowledge'
+//     ];
 
-    try {
-        // Disable foreign key enforcement
-        await db.execAsync('PRAGMA foreign_keys = OFF;');
+//     try {
+//         // Disable foreign key enforcement
+//         await db.execAsync('PRAGMA foreign_keys = OFF;');
 
-        // Drop triggers first (important)
-        await db.execAsync('DROP TRIGGER IF EXISTS soft_delete_form_data_cascade;');
+//         // Drop triggers first (important)
+//         await db.execAsync('DROP TRIGGER IF EXISTS soft_delete_form_data_cascade;');
 
-        // Drop tables
-        for (const table of TABLES_TO_DROP) {
-            await db.execAsync(`DROP TABLE IF EXISTS ${table};`);
-        }
+//         // Drop tables
+//         for (const table of TABLES_TO_DROP) {
+//             await db.execAsync(`DROP TABLE IF EXISTS ${table};`);
+//         }
 
-        // Re-enable foreign keys
-        await db.execAsync('PRAGMA foreign_keys = ON;');
+//         // Re-enable foreign keys
+//         await db.execAsync('PRAGMA foreign_keys = ON;');
 
-        //console.log('All tables and triggers dropped');
-    } catch (e) {
-        console.error('Failed to drop tables:', e);
-        throw e;
-    }
-};
+//         //console.log('All tables and triggers dropped');
+//     } catch (e) {
+//         console.error('Failed to drop tables:', e);
+//         throw e;
+//     }
+// };
 
 export const resetDatabase = async () => {
     try {
@@ -401,7 +401,7 @@ export const softDeleteFormDataCascade = async (uuid) => {
                 SELECT uuid FROM form_data WHERE uuid = ?
                 UNION ALL
                 SELECT f.uuid FROM form_data f
-                INNER JOIN children c ON f.parent_uuid = c.uuid
+                INNER JOIN children c ON f.parent_id = c.uuid
                 WHERE f.deleted = 0
             )
             UPDATE form_data 
@@ -432,7 +432,7 @@ export const restoreFormData = async (uuid, cascade = false) => {
                     SELECT uuid FROM form_data WHERE uuid = ?
                     UNION ALL
                     SELECT f.uuid FROM form_data f
-                    INNER JOIN children c ON f.parent_uuid = c.uuid
+                    INNER JOIN children c ON f.parent_id = c.uuid
                     WHERE f.deleted = 1
                 )
                 UPDATE form_data 
@@ -469,7 +469,7 @@ export const getActiveFormData = async (project_id, currentData_uuid = false) =>
                      JOIN form_defn fdef ON fd.form = CAST(fdef.form_id AS TEXT) 
                      WHERE fd.deleted = ?
                      AND fd.project = ?
-                     AND parent_uuid = ?`;
+                     AND parent_id = ?`;
         } else {
             query = `SELECT fd.*, fdef.title AS form_title 
                      FROM form_data fd 
@@ -500,7 +500,7 @@ export const getAllFormData = async (project_id, currentData_uuid = false) => {
                      JOIN form_defn fdef ON fd.form = CAST(fdef.form_id AS TEXT) 
                      WHERE fd.project = ?
                      AND deleted = 0
-                     AND parent_uuid = ?`;
+                     AND parent_id = ?`;
         } else {
             query = `SELECT fd.*, fdef.title AS form_title 
                      FROM form_data fd 
@@ -548,7 +548,7 @@ export const purgeDeletedFormData = async (uuid = null) => {
                     SELECT uuid FROM form_data WHERE uuid = ? AND deleted = 1
                     UNION ALL
                     SELECT f.uuid FROM form_data f
-                    INNER JOIN children c ON f.parent_uuid = c.uuid
+                    INNER JOIN children c ON f.parent_id = c.uuid
                     WHERE f.deleted = 1
                 )
                 DELETE FROM form_data 
@@ -574,15 +574,15 @@ export const purgeDeletedFormData = async (uuid = null) => {
 };
 
 // Get child records (including/excluding deleted)
-export const getChildren = async (parent_uuid, includeDeleted = false) => {
+export const getChildren = async (parent_id, includeDeleted = false) => {
     try {
         let query = '';
-        let params = [parent_uuid];
+        let params = [parent_id];
 
         if (!includeDeleted) {
-            query = `SELECT * FROM form_data WHERE parent_uuid = ? AND deleted = 0`;
+            query = `SELECT * FROM form_data WHERE parent_id = ? AND deleted = 0`;
         } else {
-            query = `SELECT * FROM form_data WHERE parent_uuid = ?`;
+            query = `SELECT * FROM form_data WHERE parent_id = ?`;
         }
 
         const result = await db.getAllAsync(query, params);
@@ -594,7 +594,7 @@ export const getChildren = async (parent_uuid, includeDeleted = false) => {
 };
 
 // Get all descendants (nested children) of a record
-export const getDescendants = async (parent_uuid, includeDeleted = false) => {
+export const getDescendants = async (parent_id, includeDeleted = false) => {
     try {
         let whereClause = '';
         if (!includeDeleted) {
@@ -603,14 +603,14 @@ export const getDescendants = async (parent_uuid, includeDeleted = false) => {
 
         const query = `
             WITH RECURSIVE descendants AS (
-                SELECT uuid, parent_uuid, deleted, 1 as level 
+                SELECT uuid, parent_id, deleted, 1 as level 
                 FROM form_data 
-                WHERE parent_uuid = ?
+                WHERE parent_id = ?
                 ${whereClause}
                 UNION ALL
-                SELECT f.uuid, f.parent_uuid, f.deleted, d.level + 1 as level
+                SELECT f.uuid, f.parent_id, f.deleted, d.level + 1 as level
                 FROM form_data f
-                INNER JOIN descendants d ON f.parent_uuid = d.uuid
+                INNER JOIN descendants d ON f.parent_id = d.uuid
                 ${whereClause}
             )
             SELECT d.*, fd.* FROM descendants d
@@ -618,7 +618,7 @@ export const getDescendants = async (parent_uuid, includeDeleted = false) => {
             ORDER BY level;
         `;
 
-        const result = await db.getAllAsync(query, [parent_uuid]);
+        const result = await db.getAllAsync(query, [parent_id]);
         return result;
     } catch (error) {
         console.error('Error getting descendants:', error);
@@ -633,9 +633,9 @@ export const hasChildren = async (uuid, includeDeleted = false) => {
         let params = [uuid];
 
         if (!includeDeleted) {
-            query = `SELECT COUNT(*) as count FROM form_data WHERE parent_uuid = ? AND deleted = 0`;
+            query = `SELECT COUNT(*) as count FROM form_data WHERE parent_id = ? AND deleted = 0`;
         } else {
-            query = `SELECT COUNT(*) as count FROM form_data WHERE parent_uuid = ?`;
+            query = `SELECT COUNT(*) as count FROM form_data WHERE parent_id = ?`;
         }
 
         const result = await db.getFirstAsync(query, params);
@@ -677,6 +677,10 @@ export const select = async (tableName, whereClause = '', whereArgs = [], fields
 
 export const getFormData = async (user_id, project_id, currentData_uuid = false, workflow = false) => {
     try {
+
+        const q = await select('form_data', "uuid = ?", ['4b8ede28-c193-4739-9619-9e2f397f7ff6'])
+        console.log('results', q)
+
         let query = '';
         let params = [];
         let workflow_condition = ''; // Default condition to exclude workflow forms
@@ -721,7 +725,7 @@ export const getFormData = async (user_id, project_id, currentData_uuid = false,
                 LEFT JOIN tb_form_data_workflow wf ON fd.uuid = wf.form_data_uuid
                 WHERE fd.deleted = ?
                 AND fd.project = ?
-                AND fd.parent_uuid = ?
+                AND fd.parent_id = ?
                 ${workflow_condition}
                 ORDER BY fd.id DESC
             `;
@@ -741,10 +745,10 @@ export const getFormData = async (user_id, project_id, currentData_uuid = false,
             params = [0, project_id];
         }
 
-        //console.log('query', query, 'params', params)
+        console.log('query', query, 'params', params)
 
         const result = await db.getAllAsync(query, params);
-        //console.log('getFormData result count:', result.length, 'Sample record:', result[0]);
+        console.log('getFormData result count:', result.length, 'Sample record:', result[0]);
         return result;
 
     } catch (error) {

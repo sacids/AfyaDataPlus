@@ -127,7 +127,7 @@ const ProjectDetailView = ({ project }) => {
 
       const result = await select(
         'form_data',
-        'project = ? and parent_uuid is null',
+        'project = ? and parent_id is null',
         [project_uuid],
         select_str
       );

@@ -2,7 +2,7 @@ import { MaterialCommunityIcons, MaterialIcons, Octicons } from '@expo/vector-ic
 import { router } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, Image} from 'react-native'
+import { ActivityIndicator, Alert, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import api, { refreshCredentials } from '../../api/axiosInstance'
 import { getStyles } from '../../constants/styles'
 import { useTheme } from '../../context/ThemeContext'
@@ -70,7 +70,7 @@ const ProjectDetailView = ({ project }) => {
 
       const result = await select(
         'form_data',
-        'project = ? and parent_uuid is null',
+        'project = ? and parent_id is null',
         [project_uuid],
         select_str
       );
@@ -283,7 +283,7 @@ const ProjectDetailView = ({ project }) => {
           {/* Scrollable area for Description / Logs */}
           <ScrollView
             style={{ flex: 1, marginTop: 10 }}
-            contentContainerStyle={{ flexGrow: 1}}
+            contentContainerStyle={{ flexGrow: 1 }}
             showsVerticalScrollIndicator={true}
           >
             {!syncLogs ? (
