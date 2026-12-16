@@ -26,7 +26,6 @@ export default function SelectOneDbField({ element, globalValue }) {
 
   if (loading) return <ActivityIndicator />;
 
-
   // Feed the resolved options through the existing widget
   return <SelectOneField element={{ ...element, options }} globalValue={globalValue} />;
 }

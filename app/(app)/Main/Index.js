@@ -10,8 +10,8 @@ import useProjectStore from '../../../store/projectStore';
 import { select } from '../../../utils/database';
 
 const initialState = {
-    status: 'loading', // 'loading' | 'success' | 'error'
-    mode: 'projectList', // 'projectList' | 'projectDetail' | 'formDetail'
+    status: 'loading',
+    mode: 'projectList',
     data: null,
     list: [],
     error: null,
@@ -22,28 +22,11 @@ function screenReducer(state, action) {
         case 'FETCH_START':
             return { ...state, status: 'loading' };
         case 'SET_PROJECT_LIST':
-            return {
-                ...state,
-                status: 'success',
-                mode: 'projectList',
-                list: action.payload,
-                data: null,
-            };
+            return { ...state, status: 'success', mode: 'projectList', list: action.payload, data: null };
         case 'SET_PROJECT_DETAIL':
-            return {
-                ...state,
-                status: 'success',
-                mode: 'projectDetail',
-                list: action.payload?.forms || [],
-                data: null,
-            };
+            return { ...state, status: 'success', mode: 'projectDetail', list: action.payload?.forms || [], data: null };
         case 'SET_FORM_DETAIL':
-            return {
-                ...state,
-                status: 'success',
-                mode: 'formDetail',
-                data: action.payload,
-            };
+            return { ...state, status: 'success', mode: 'formDetail', data: action.payload };
         case 'SET_ERROR':
             return { ...state, status: 'error', error: action.payload };
         default:
@@ -59,7 +42,7 @@ export default function FormDataOrProjectListScreen() {
     const [state, dispatch] = useReducer(screenReducer, initialState);
     const reqSeqRef = useRef(0);
 
-    const targetFormId = currentData?.id ?? fdata_id ?? null;
+    const targetFormId = fdata_id ?? currentData?.id ?? null;
 
     const loadScreenData = useCallback(async () => {
         const seq = ++reqSeqRef.current;
@@ -67,13 +50,24 @@ export default function FormDataOrProjectListScreen() {
 
         try {
             if (targetFormId) {
-                const result = await select('form_data', 'id = ?', [targetFormId]);
+                // includeDeleted=true: we want the record view to open even for
+                // soft-deleted rows (it will show a "deleted" banner instead).
+                const result = await select(
+                    'form_data',
+                    'id = ?',
+                    [targetFormId],
+                    '*',
+                    false,
+                    true, // includeDeleted
+                );
                 if (seq !== reqSeqRef.current) return;
 
                 if (result && result.length > 0) {
                     dispatch({ type: 'SET_FORM_DETAIL', payload: result[0] });
                     return;
                 }
+
+                console.warn(`[Main] form_data id=${targetFormId} not found; falling back to project view`);
             }
 
             if (currentProject?.project) {
@@ -102,15 +96,7 @@ export default function FormDataOrProjectListScreen() {
         }, [loadScreenData])
     );
 
-    // If a specific form record is targeted, never show stale projectDetail/projectList
-    // while the SQLite row for that ID hasn't been loaded yet.
-    const isFormRowReady =
-        targetFormId != null &&
-        state.mode === 'formDetail' &&
-        state.data &&
-        String(state.data.id) === String(targetFormId);
-
-    if (state.status === 'loading' || (targetFormId != null && !isFormRowReady)) {
+    if (state.status === 'loading') {
         return (
             <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
                 <ActivityIndicator size="large" />
@@ -118,17 +104,33 @@ export default function FormDataOrProjectListScreen() {
         );
     }
 
+    if (state.status === 'error') {
+        return (
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+                <ActivityIndicator size="large" />
+            </View>
+        );
+    }
+
+    const showFormRow =
+        state.mode === 'formDetail' &&
+        state.data &&
+        (targetFormId == null || String(state.data.id) === String(targetFormId));
+
     return (
         <ScreenWrapper>
-            {isFormRowReady && (
-                <FormDataView formData={state.data} key={state.data.uuid || state.data.id} />
+            {showFormRow && (
+                <FormDataView
+                    formData={state.data}
+                    key={state.data.uuid || state.data.id}
+                />
             )}
 
-            {targetFormId == null && state.mode === 'projectDetail' && (
+            {!showFormRow && state.mode === 'projectDetail' && (
                 <ProjectDetailView project={currentProject} />
             )}
 
-            {targetFormId == null && state.mode === 'projectList' && (
+            {!showFormRow && state.mode === 'projectList' && (
                 <ProjectListView projects={state.list} />
             )}
         </ScreenWrapper>

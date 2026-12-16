@@ -19,16 +19,9 @@ import { hasSeen, updateSeenBy } from '../../utils/services';
 // Safe parsing helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Safely parse a JSON string. Returns `fallback` on any failure.
- * Logs the failure (with context tag) but never throws.
- */
 const safeJsonParse = (value, fallback = null, context = 'json') => {
     if (value == null) return fallback;
-    if (typeof value !== 'string') {
-        // Already an object/array (e.g. came from a JSON column)
-        return value;
-    }
+    if (typeof value !== 'string') return value;
     const trimmed = value.trim();
     if (trimmed === '') return fallback;
     try {
@@ -39,17 +32,6 @@ const safeJsonParse = (value, fallback = null, context = 'json') => {
     }
 };
 
-/**
- * Normalize a `select_multiple` value into an array of option names.
- *
- * Handles:
- *  - Real arrays                         → ['a','b']
- *  - Proper JSON string                  → '["a","b"]'
- *  - Python repr string                  → "['a', 'b']"
- *  - Comma-separated string              → 'a, b'
- *  - Single bare value                   → 'a'
- *  - Empty / null / 'NA' / whitespace    → []
- */
 const parseMultiValue = (value) => {
     if (value === '' || value == null || value === 'NA') return [];
     if (Array.isArray(value)) return value;
@@ -58,48 +40,29 @@ const parseMultiValue = (value) => {
     const trimmed = value.trim();
     if (trimmed === '' || trimmed === 'NA') return [];
 
-    // 1) Looks like an array literal — try JSON first
     if (trimmed.startsWith('[')) {
         try {
             const parsed = JSON.parse(trimmed);
             if (Array.isArray(parsed)) return parsed;
         } catch (_) {
-            // 2) Fall through to Python-repr handling
+            // fall through
         }
-
-        // Python-style repr: ['a', 'b'] or ["a", "b"]
         const matches = trimmed.match(/'([^']*)'|"([^"]*)"/g);
-        if (matches && matches.length > 0) {
-            return matches.map((m) => m.slice(1, -1));
-        }
+        if (matches && matches.length > 0) return matches.map((m) => m.slice(1, -1));
     }
 
-    // 3) Comma-separated fallback: "a, b"
-    return trimmed
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+    return trimmed.split(',').map((s) => s.trim()).filter(Boolean);
 };
 
-/**
- * Normalize a `geoshape` value into an array of { latitude, longitude }.
- * Returns [] if invalid. Never throws.
- */
 const parseGeoshape = (value) => {
     let coords = value;
-
-    if (typeof value === 'string') {
-        coords = safeJsonParse(value, null, 'geoshape');
-    }
-
+    if (typeof value === 'string') coords = safeJsonParse(value, null, 'geoshape');
     if (!Array.isArray(coords)) return [];
-
     return coords
         .map((c) => {
             if (c && typeof c === 'object' && typeof c.latitude === 'number' && typeof c.longitude === 'number') {
                 return { latitude: c.latitude, longitude: c.longitude };
             }
-            // Handle array-style [lat, lng] tuples if they ever appear
             if (Array.isArray(c) && c.length >= 2 && typeof c[0] === 'number' && typeof c[1] === 'number') {
                 return { latitude: c[0], longitude: c[1] };
             }
@@ -108,66 +71,45 @@ const parseGeoshape = (value) => {
         .filter(Boolean);
 };
 
-/**
- * Normalize a `geopoint` value into { latitude, longitude, accuracy? } or null.
- */
-const parseGeopoint1 = (value) => {
-    let geo = value;
-
-    if (typeof value === 'string') {
-        geo = safeJsonParse(value, null, 'geopoint');
-    }
-
-    if (!geo || typeof geo !== 'object') return null;
-    if (typeof geo.latitude !== 'number' || typeof geo.longitude !== 'number') return null;
-
-    return geo;
-};
-
-/**
- * Normalize a `geopoint` value into { latitude, longitude, altitude?, accuracy? } or null.
- * Handles:
- *  - JSON:   '{"latitude":-6.67,"longitude":39.15}'
- *  - Object: { latitude, longitude, ... }
- *  - Space-separated: 'lat lng [alt] [accuracy]'  (ODK/Enketo standard)
- *  - Comma-separated: 'lat,lng[,alt[,accuracy]]'
- */
 const parseGeopoint = (value) => {
     if (value == null) return null;
-
-    // Already an object
     if (typeof value === 'object' && !Array.isArray(value)) {
         if (typeof value.latitude !== 'number' || typeof value.longitude !== 'number') return null;
         return value;
     }
-
     if (typeof value !== 'string') return null;
-
     const trimmed = value.trim();
     if (trimmed === '' || trimmed === 'NA') return null;
-
-    // 1) JSON object string
     if (trimmed.startsWith('{')) {
         const geo = safeJsonParse(trimmed, null, 'geopoint');
-        if (geo && typeof geo.latitude === 'number' && typeof geo.longitude === 'number') {
-            return geo;
-        }
+        if (geo && typeof geo.latitude === 'number' && typeof geo.longitude === 'number') return geo;
         return null;
     }
-
-    // 2) Space- or comma-separated: "lat lng [alt] [acc]"
     const parts = trimmed.split(/[\s,]+/).filter(Boolean).map(Number);
     if (parts.length < 2 || !isFinite(parts[0]) || !isFinite(parts[1])) return null;
-
     const result = { latitude: parts[0], longitude: parts[1] };
     if (parts.length >= 3 && isFinite(parts[2])) result.altitude = parts[2];
     if (parts.length >= 4 && isFinite(parts[3])) result.accuracy = parts[3];
     return result;
 };
 
+/**
+ * Determine whether a row is soft-deleted. Supports multiple conventions:
+ *   deleted_at (timestamp), deleted_on (timestamp), is_deleted (0/1), status: 'deleted'
+ */
+const isRowDeleted = (row) => {
+    if (!row) return false;
+    if (row.deleted_at) return true;
+    if (row.deleted_on) return true;
+    if (row.is_deleted === 1 || row.is_deleted === true) return true;
+    if (typeof row.status === 'string' && row.status.toLowerCase() === 'deleted') return true;
+    return false;
+};
+
 // ---------------------------------------------------------------------------
 
 const CurrentDataView = ({ formData }) => {
+    //console.log('in currentdataview')
     const initForm = useFormStore((state) => state.initForm);
     const schema = useFormStore((state) => state.schema);
     const { user } = useAuthStore.getState();
@@ -181,13 +123,16 @@ const CurrentDataView = ({ formData }) => {
     const [ready, setReady] = useState(false);
     const [expandedGroups, setExpandedGroups] = useState({});
     const [loadError, setLoadError] = useState(null);
+    // Snapshot of the parsed form_data, kept for the "no schema" fallback view
+    const [fallbackData, setFallbackData] = useState(null);
 
-    // State for Full-Screen Image Zoom Modal
     const [modalVisible, setModalVisible] = useState(false);
     const [selectedImageUri, setSelectedImageUri] = useState(null);
 
     const theme = useTheme();
     const styles = getStyles(theme);
+
+    const deleted = isRowDeleted(formData);
 
     const interpolateText = (text) => {
         if (!text || typeof text !== 'string') return text ?? null;
@@ -198,67 +143,66 @@ const CurrentDataView = ({ formData }) => {
 
     useEffect(() => {
         async function load() {
+            //console.log('curdataview', formData?.uuid, formData?.original_uuid, formData?.parent_id);
+
+            // 1. Snapshot form_data immediately, independent of schema loading.
+            //    This guarantees we can always render a fallback, even if the
+            //    schema lookup fails (deleted forms, purged form_defn, etc.).
+            const snapshot = safeJsonParse(formData?.form_data, {}, 'form_data');
+            setFallbackData(snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? snapshot : {});
+
             try {
+                if (!formData?.form) {
+                    // No form FK at all — nothing to look up. Render fallback.
+                    setLoadError('No form definition linked to this record.');
+                    return;
+                }
+
                 const schemaData = await select('form_defn', 'form_id = ?', [formData.form]);
 
-                if (schemaData && schemaData.length > 0) {
-                    const parsedDefn = safeJsonParse(schemaData[0]?.form_defn, null, 'form_defn');
-
-                    if (!parsedDefn) {
-                        setLoadError('Unable to parse form definition.');
-                        return;
-                    }
-
-                    const parsedSchema = {
-                        ...schemaData[0],
-                        form_defn: parsedDefn,
-                    };
-
-                    const existingData = safeJsonParse(formData.form_data, {}, 'form_data');
-                    //console.log('existing data', JSON.stringify(formData, null, 4))
-                    initForm(parsedSchema, existingData, formData.uuid, formData.parent_id);
-                } else {
-                    console.error('No schema found for ID:', formData.form);
+                if (!schemaData || schemaData.length === 0) {
                     setLoadError('No form definition found.');
+                    return;
                 }
+
+                const parsedDefn = safeJsonParse(schemaData[0]?.form_defn, null, 'form_defn');
+                if (!parsedDefn) {
+                    setLoadError('Unable to parse form definition.');
+                    return;
+                }
+
+                const parsedSchema = { ...schemaData[0], form_defn: parsedDefn };
+                initForm(parsedSchema, snapshot, formData.uuid, formData.parent_id);
             } catch (error) {
                 console.error('Error loading FormDataView:', error);
-                setLoadError('Failed to load form data.');
+                setLoadError('Failed to load form definition.');
             } finally {
-                markAsSeen();
+                // Always run markAsSeen even if schema load failed.
+                if (formData?.id && user?.globalUsername) {
+                    try {
+                        const wasSeen = await hasSeen(formData.id, user.globalUsername);
+                        if (!wasSeen) {
+                            await updateSeenBy(formData.id, user.globalUsername);
+                        }
+                    } catch (e) {
+                        console.warn('[CurrentDataView] markAsSeen failed:', e);
+                    }
+                }
                 setReady(true);
             }
         }
 
-        const markAsSeen = async () => {
-            if (formData?.id && user?.globalUsername) {
-                try {
-                    const wasSeen = await hasSeen(formData.id, user.globalUsername);
-                    if (!wasSeen) {
-                        await updateSeenBy(formData.id, user.globalUsername);
-                    }
-                } catch (e) {
-                    console.warn('[CurrentDataView] markAsSeen failed:', e);
-                }
-            }
-        };
-
         if (formData) {
             load();
+        } else {
+            // No data at all — don't hang on a spinner.
+            setReady(true);
         }
     }, [formData]);
 
     if (!ready) return <ActivityIndicator style={{ flex: 1 }} />;
 
-    if (loadError) {
-        return (
-            <View style={{ padding: 16 }}>
-                <Text style={[styles.bodyText, { color: theme.colors.text }]}>{loadError}</Text>
-            </View>
-        );
-    }
-
-    // Defensive: form_data might be malformed; never crash the screen
+    // Defensive parse (also used by fallback view)
     const parsedFormData = (() => {
         const parsed = safeJsonParse(formData?.form_data, {}, 'form_data');
         return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
@@ -266,14 +210,11 @@ const CurrentDataView = ({ formData }) => {
 
     const toggleGroup = (groupId) => {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        setExpandedGroups((prev) => ({
-            ...prev,
-            [groupId]: !prev[groupId],
-        }));
+        setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
     };
 
     const getImageUri = (imageFileName) => {
-        if (!imageFileName || !formData.original_uuid) return null;
+        if (!imageFileName || !formData?.original_uuid) return null;
         try {
             const documentDir = Paths.document;
             const filePath = `${formData.original_uuid}/${imageFileName}`;
@@ -305,8 +246,93 @@ const CurrentDataView = ({ formData }) => {
         setModalVisible(true);
     };
 
-    const page_holder = [];
+    // -----------------------------------------------------------------------
+    // Deleted banner — shown above the metadata card for soft-deleted rows.
+    // -----------------------------------------------------------------------
+    const deletedBanner = deleted ? (
+        <View
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: 'rgba(220, 38, 38, 0.12)',
+                borderColor: 'rgba(220, 38, 38, 0.45)',
+                borderWidth: 1,
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                marginBottom: 8,
+                gap: 8,
+            }}
+        >
+            <Ionicons name="trash-outline" size={18} color="#DC2626" />
+            <Text style={{ color: '#DC2626', fontWeight: '700', fontSize: 13, flex: 1 }}>
+                This record is marked as DELETED
+                {formData?.deleted_at ? ` — ${formatTimestamp(formData.deleted_at)}` : ''}
+            </Text>
+        </View>
+    ) : null;
 
+    // -----------------------------------------------------------------------
+    // Fallback renderer when there's no schema but we DO have form_data.
+    // Renders a flat key/value list so the user still sees the record.
+    // -----------------------------------------------------------------------
+    const renderFallback = () => {
+        const data = fallbackData || parsedFormData || {};
+        const entries = Object.entries(data).filter(
+            ([, v]) => v !== undefined && v !== null && v !== ''
+        );
+
+        if (entries.length === 0) {
+            return (
+                <View style={{ padding: 16 }}>
+                    <Text style={[styles.bodyText, { color: theme.colors.text, fontStyle: 'italic' }]}>
+                        {loadError || 'No data available for this record.'}
+                    </Text>
+                </View>
+            );
+        }
+
+        return (
+            <View style={{ padding: 12 }}>
+                <View
+                    style={[
+                        styles.card,
+                        {
+                            backgroundColor: theme.colors.inputBackground,
+                            borderColor: theme.colors.inputBorder,
+                            borderWidth: 1,
+                            borderRadius: 10,
+                            padding: 12,
+                            marginBottom: 8,
+                        },
+                    ]}
+                >
+                    <Text style={[styles.tiny, { fontWeight: '700', marginBottom: 6 }]}>
+                        Form definition unavailable — showing raw values
+                    </Text>
+                    {entries.map(([key, value]) => (
+                        <View key={key} style={{ flexDirection: 'row', marginBottom: 6 }}>
+                            <Text
+                                style={[
+                                    styles.tiny,
+                                    { color: theme.colors.inputBorder, minWidth: 110 },
+                                ]}
+                            >
+                                {key}:
+                            </Text>
+                            <Text style={[styles.tiny, { flex: 1 }]} numberOfLines={4}>
+                                {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
+            </View>
+        );
+    };
+
+    // -----------------------------------------------------------------------
+    // Metadata card (shared between full and fallback views)
+    // -----------------------------------------------------------------------
     const page_meta = (
         <View
             style={[
@@ -322,11 +348,11 @@ const CurrentDataView = ({ formData }) => {
         >
             <View style={{ flexDirection: 'row' }}>
                 <Text style={[styles.tiny, { color: theme.colors.inputBorder }]}>Title: </Text>
-                <Text style={[styles.tiny]}>{formData.title}</Text>
+                <Text style={[styles.tiny]}>{formData?.title}</Text>
             </View>
             <View style={{ flexDirection: 'row' }}>
                 <Text style={[styles.tiny, { color: theme.colors.inputBorder }]}>Created By: </Text>
-                <Text style={styles.tiny}>{formData.created_by_name}</Text>
+                <Text style={styles.tiny}>{formData?.created_by_name}</Text>
             </View>
             <View style={{ flexDirection: 'row' }}>
                 <Text style={[styles.tiny, { color: theme.colors.inputBorder }]}>Created On: </Text>
@@ -335,13 +361,29 @@ const CurrentDataView = ({ formData }) => {
         </View>
     );
 
-    // --- LOOP 1: PAGES ---
-    for (const [pageIndex, page] of Object.entries(schema?.form_defn?.pages || {})) {
+    // -----------------------------------------------------------------------
+    // If we have no schema, don't hang — render the fallback with metadata.
+    // -----------------------------------------------------------------------
+    if (!schema || !schema?.form_defn) {
+        return (
+            <View>
+                {deletedBanner}
+                {page_meta}
+                {renderFallback()}
+            </View>
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Full schema-driven render (existing logic unchanged)
+    // -----------------------------------------------------------------------
+    const page_holder = [];
+
+    for (const [pageIndex, page] of Object.entries(schema.form_defn.pages || {})) {
         if (!isRelevant(page)) continue;
 
         const group_holder = [];
 
-        // --- LOOP 2: GROUPS ---
         for (const [groupIndex, fieldGroup] of Object.entries(page.fields || {})) {
             if (!isRelevant(fieldGroup)) continue;
 
@@ -352,7 +394,6 @@ const CurrentDataView = ({ formData }) => {
             let label = '';
             let hint = '';
 
-            // --- LOOP 3: FIELDS ---
             for (const [colName, field] of Object.entries(fieldGroup)) {
                 if (field.type === 'calculate') continue;
                 if (!isRelevant(field)) continue;
@@ -398,7 +439,6 @@ const CurrentDataView = ({ formData }) => {
                     }
                 } else if (field.type === 'geoshape') {
                     const polygonCoords = parseGeoshape(value);
-
                     if (polygonCoords.length === 0) {
                         inputContent = (
                             <Text style={[styles.bodyText, { marginTop: 4, fontStyle: 'italic' }]}>
@@ -408,20 +448,12 @@ const CurrentDataView = ({ formData }) => {
                     } else {
                         const latitudes = polygonCoords.map((c) => c.latitude);
                         const longitudes = polygonCoords.map((c) => c.longitude);
-
                         const bounds = {
                             latitude: (Math.max(...latitudes) + Math.min(...latitudes)) / 2,
                             longitude: (Math.max(...longitudes) + Math.min(...longitudes)) / 2,
-                            latitudeDelta: Math.max(
-                                0.02,
-                                (Math.max(...latitudes) - Math.min(...latitudes)) * 1.5
-                            ),
-                            longitudeDelta: Math.max(
-                                0.02,
-                                (Math.max(...longitudes) - Math.min(...longitudes)) * 1.5
-                            ),
+                            latitudeDelta: Math.max(0.02, (Math.max(...latitudes) - Math.min(...latitudes)) * 1.5),
+                            longitudeDelta: Math.max(0.02, (Math.max(...longitudes) - Math.min(...longitudes)) * 1.5),
                         };
-
                         inputContent = (
                             <View style={[styles.mapContainer]}>
                                 <MapView
@@ -450,7 +482,6 @@ const CurrentDataView = ({ formData }) => {
                 } else if (field.type === 'image') {
                     const imageFileName = parsedFormData[field.name];
                     const imageUri = getImageUri(imageFileName);
-
                     if (imageUri) {
                         inputContent = (
                             <TouchableOpacity
@@ -506,7 +537,6 @@ const CurrentDataView = ({ formData }) => {
                 } else if (field.type === 'select_multiple') {
                     const selectedItems = parseMultiValue(value);
                     const tmp = [];
-
                     if (field.options) {
                         for (const option in field.options) {
                             if (selectedItems.includes(field.options[option].name)) {
@@ -521,45 +551,29 @@ const CurrentDataView = ({ formData }) => {
                                             color={theme.colors.text}
                                         />
                                         <Text style={[styles.textInput, { fontSize: 14 }]}>
-                                            {getLabel(
-                                                field.options[option],
-                                                'label',
-                                                language,
-                                                schemaLanguage
-                                            )}
+                                            {getLabel(field.options[option], 'label', language, schemaLanguage)}
                                         </Text>
                                     </View>
                                 );
                             }
                         }
                     }
-
                     inputContent =
-                        tmp.length > 0 ? (
-                            tmp
-                        ) : (
+                        tmp.length > 0 ? tmp : (
                             <Text style={[styles.bodyText, { marginTop: 4, fontStyle: 'italic' }]}>
                                 No selection
                             </Text>
                         );
                 } else if (field.type === 'select_one') {
                     let displayValue = value;
-
                     if (field.options) {
                         for (const option in field.options) {
                             if (field.options[option].name === value) {
-                                displayValue =
-                                    getLabel(
-                                        field.options[option],
-                                        'label',
-                                        language,
-                                        schemaLanguage
-                                    ) || value;
+                                displayValue = getLabel(field.options[option], 'label', language, schemaLanguage) || value;
                                 break;
                             }
                         }
                     }
-
                     inputContent = (
                         <Text style={[styles.textInput, { fontSize: 14 }]}>
                             {displayValue || '—'}
@@ -668,10 +682,10 @@ const CurrentDataView = ({ formData }) => {
 
     return (
         <View>
+            {deletedBanner}
             {page_meta}
             {page_holder}
 
-            {/* FULLSCREEN IMAGE MODAL WITH PINCH-TO-ZOOM */}
             <Modal
                 visible={modalVisible}
                 transparent={true}

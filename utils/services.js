@@ -630,7 +630,7 @@ export const processFormDataBatch = async (records, project_id) => {
                 gps: record.gps || null,
                 deleted: record.deleted || 0,
                 archived: record.archived || 0,
-                form_data: JSON.stringify(parsedFields), // Ensure changes to form_data are saved back to DB
+                form_data: JSON.stringify(parsedFields),
                 created_by: record.created_by,
                 created_by_name: record.created_by_name || record.created_by,
                 created_on: record.created_on || record.created_at,
@@ -1415,6 +1415,7 @@ export const submitSingleForm = async (formItem) => {
 
     let result;
     try {
+        console.log('post data', formData)
         result = await postData('form-data', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
         });
