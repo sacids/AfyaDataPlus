@@ -60,6 +60,7 @@
   "layout": {
     "info": "情報",
     "data": "データ",
+    "history": "履歴",
     "knowledge": "知識",
     "activity": "アクティビティ",
     "messages": "メッセージ"

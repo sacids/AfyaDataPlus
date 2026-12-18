@@ -678,7 +678,7 @@ export const select = async (tableName, whereClause = '', whereArgs = [], fields
 export const getFormData = async (user_id, project_id, currentData_uuid = false, workflow = false) => {
     try {
 
-        const q = await select('form_data', "uuid = ?", ['4b8ede28-c193-4739-9619-9e2f397f7ff6'])
+        //const q = await select('form_data', "uuid = ?", ['4b8ede28-c193-4739-9619-9e2f397f7ff6'])
         //console.log('results', q)
 
         let query = '';
@@ -885,6 +885,8 @@ export const insert = async (tableName, data) => {
                     dbKey = 'project';
                 } if (tableName === 'tb_disease_knowledge') {
                     dbKey = 'knowledge_id';
+                } if (tableName === 'tb_instance_logs') {
+                    dbKey = 'id';
                 } else {
                     return;
                 }

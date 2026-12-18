@@ -11,7 +11,7 @@ import { useAuthStore } from '../../store/authStore'
 import { useFilterStore } from '../../store/filterStore'
 import useProjectStore from '../../store/projectStore'
 import { select } from '../../utils/database'
-import { getProjectData, getProjectFiles, getProjectForms, submitProjectData, syncDiseaseKnowledge, syncProjectReactions, syncWorkflowData } from '../../utils/services'
+import { getProjectData, getProjectFiles, getProjectForms, submitProjectData, syncDiseaseKnowledge, syncInstanceLogs, syncProjectReactions, syncWorkflowData } from '../../utils/services'
 import { clearSyncCache, isRecentlySynced, markSynced } from '../../utils/syncState'
 import { AppHeader } from '../layout/AppHeader'
 
@@ -216,6 +216,7 @@ const ProjectDetailView = ({ project }) => {
         if (!dataFresh) {
           await getProjectData(activeProject, appendLog);
           await syncWorkflowData(activeProject, appendLog);
+          await syncInstanceLogs(activeProject, appendLog);
           await syncDiseaseKnowledge(activeProject, appendLog);
           if (cancelled) return;
           await markSynced(activeProject, 'data');
@@ -470,6 +471,8 @@ const ProjectDetailView = ({ project }) => {
                   await getProjectData(activeProject, appendLog);
                   appendLog('Syncing workflow data...');
                   await syncWorkflowData(activeProject, appendLog);
+                  appendLog('Syncing instance Logs');
+                  await syncInstanceLogs(activeProject, appendLog);
                   appendLog('Project data fetched.');
                   await syncDiseaseKnowledge(activeProject, appendLog);
                   appendLog('Disease knowledge synced.');
@@ -494,6 +497,8 @@ const ProjectDetailView = ({ project }) => {
                   appendLog('Syncing Project Data.');
                   await getProjectData(activeProject, appendLog, { incrementalSync: false, forceFullSync: true });
                   appendLog('Project data fetched.');
+                  appendLog('Syncing instance Logs');
+                  await syncInstanceLogs(activeProject, appendLog);
                   await syncDiseaseKnowledge(activeProject, appendLog, true);
                   appendLog('Disease knowledge synced.')
                   await refreshProjectData();

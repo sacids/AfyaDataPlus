@@ -103,6 +103,37 @@ export default function TabLayout() {
                 />
             )}
 
+            {currentData ? (
+                <Tabs.Screen
+                    name="history"
+                    options={{
+                        title: t('layout:history'),
+                        tabBarIcon: ({ color, size }) => (
+                            <MaterialCommunityIcons
+                                name="history"
+                                size={size}
+                                color={color}
+                            />
+                        ),
+                    }}
+                />
+            ) : (
+                <Tabs.Screen
+                    name="history"
+                    options={{
+                        title: t('layout:istory'),
+                        href: null,
+                        tabBarIcon: ({ color, size }) => (
+                            <MaterialCommunityIcons
+                                name="history"
+                                size={size}
+                                color={color}
+                            />
+                        ),
+                    }}
+                />
+            )}
+
             {workflowEnabled ? (
                 <Tabs.Screen
                     name="workflow"

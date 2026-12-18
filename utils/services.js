@@ -1415,7 +1415,7 @@ export const submitSingleForm = async (formItem) => {
 
     let result;
     try {
-        console.log('post data', formData)
+        //console.log('post data', formData)
         result = await postData('form-data', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
         });
@@ -1563,6 +1563,72 @@ export const submitSingleForm1 = async (formItem) => {
         message: serverData.message,
     };
 };
+
+
+export const syncInstanceLogs = async (projectId, setStatus) => {
+    try {
+        const lastSync =
+            (await getLastSyncTime(`instance_logs_${projectId}`)) || null;
+
+        let page = 1;
+        let hasNext = true;
+        let total = 0;
+        let latestSeen = lastSync;
+
+        while (hasNext) {
+            setStatus(`Fetching instance logs page ${page}...`);
+            const { data } = await api.get("api/v1/instance-logs", {
+                params: {
+                    project_id: projectId,
+                    modified_after: lastSync || undefined,
+                    page,
+                    page_size: 200,
+                },
+            });
+
+            for (const log of data.results || []) {
+
+                // services.js — inside syncInstanceLogs, the insert call becomes:
+                await insert("tb_instance_logs", {
+                    id: log.id,
+                    record_uuid: log.record_uuid,
+                    instance_uuid: log.instance_uuid,
+                    project_id: projectId,
+                    actor: log.actor,
+                    actor_name: log.actor_name || log.actor_username,
+                    action_type: log.action_type,
+                    action_code: log.action_code,
+                    action_label: log.action_label,
+                    description: log.description,
+                    payload: JSON.stringify(log.payload || {}),
+                    legacy_workflow_log_id: log.legacy_workflow_log_id,
+                    created_at: log.created_at,
+                    sync_status: 1,
+                }, true);
+
+                if (!latestSeen || log.created_at > latestSeen) {
+                    latestSeen = log.created_at;
+                }
+            }
+
+            total += (data.results || []).length;
+            hasNext = Boolean(data.next);
+            page += 1;
+        }
+
+        if (latestSeen) {
+            await updateLastSyncTime(`instance_logs_${projectId}`, latestSeen);
+        }
+
+        setStatus(`Synced ${total} instance log entries`);
+        return { success: true, count: total };
+    } catch (err) {
+        console.error("syncInstanceLogs failed:", err);
+        setStatus(`Instance log sync failed: ${err.message}`);
+        return { success: false, error: err.message };
+    }
+};
+
 
 /**
  * Mark a local form_data row as successfully submitted.

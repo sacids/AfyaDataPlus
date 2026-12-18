@@ -102,7 +102,7 @@ export default function NewForm() {
           const dataRecord = await select('form_data', 'id = ?', [fdata_id]);
           if (dataRecord.length > 0) {
             existingData = JSON.parse(dataRecord[0].form_data);
-            existingUUID = dataRecord[0].uuid;
+            existingUUID = dataRecord[0].original_uuid;
           }
         }
 
